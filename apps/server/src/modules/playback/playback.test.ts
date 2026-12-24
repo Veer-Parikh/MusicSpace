@@ -190,6 +190,20 @@ test('a stage that reloads within 10 seconds carries on without anyone being tol
   await playing(phone, 'Needle Drop')
 })
 
+test('the 10 seconds count from when the speaker was last heard, not from when its connection was found dead', async () => {
+  const { host, code, stage } = await party(NEEDLE)
+  await stage.speak('room')
+  await playing(stage, 'Needle Drop')
+  const phone = await host.open(code)
+  stage.report(20)
+  await soon(() => expect(phone.clock.positionSeconds).toBeGreaterThanOrEqual(20))
+  server.skip(9_000)
+  stage.close()
+  await soon(() => expect(phone.clock.lead).toBeNull())
+  await later(4_000)
+  await soon(() => expect(phone.clock.trouble).toBe('room-lost'))
+})
+
 test('the host can carry on without the room, and a friend elsewhere becomes the lead', async () => {
   const { host, code, stage } = await party(NEEDLE)
   await stage.speak('room')
@@ -204,7 +218,7 @@ test('the host can carry on without the room, and a friend elsewhere becomes the
 
   expect((await host.playback(code, 'without-room')).status).toBe(204)
   await playing(phone, 'Needle Drop')
-  expect(phone.clock.lead).toEqual({ memberId: listener.snapshot.viewerId, kind: 'personal' })
+  expect(phone.clock.lead).toEqual({ speakerId: listener.socket.id, memberId: listener.snapshot.viewerId, kind: 'personal' })
 })
 
 test('in a fully remote group the next person takes over', async () => {

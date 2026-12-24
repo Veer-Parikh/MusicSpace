@@ -8,7 +8,7 @@ import type { QueueService } from '../queue/queue.service.ts'
 import type { ChangeListener, SpaceChange, SpaceChanges } from '../spaces/space-changes.ts'
 import type { Access, SpacesService } from '../spaces/spaces.service.ts'
 import type { PlaybackRepository } from './playback.repository.ts'
-import { FAILURES_BEFORE_SLOWING, GRACE_MS, Room } from './room.ts'
+import { FAILURES_BEFORE_SLOWING, GRACE_MS, Room, SHORTEST_GRACE_MS } from './room.ts'
 
 const STALL_MS = 60_000
 const RETRY_MS = 60_000
@@ -73,7 +73,7 @@ export class PlaybackService implements ChangeListener {
         }
         change.set({ isFullyRemote: false })
       }
-      room.speakers.set(socketId, { id: socketId, memberId: member.id, isHost, kind, since: this.#now(), isVisible })
+      room.speakers.set(socketId, { id: socketId, memberId: member.id, isHost, kind, since: this.#now(), heardAt: this.#now(), isVisible })
       room.failures = 0
       room.retryAt = null
       await change.checkAge()
@@ -92,7 +92,7 @@ export class PlaybackService implements ChangeListener {
     if (isGone) {
       if (!wasLead) return
       room.lead = null
-      room.grace = { memberId: speaker.memberId, until: this.#now() + GRACE_MS }
+      room.grace = { memberId: speaker.memberId, until: Math.max(speaker.heardAt + GRACE_MS, this.#now() + SHORTEST_GRACE_MS) }
       if (speaker.kind === 'room' && room.known.state === 'playing') room.freeze(this.#now())
       this.#publish(spaceId)
       return
@@ -112,6 +112,7 @@ export class PlaybackService implements ChangeListener {
     const room = this.#rooms.get(spaceId)
     if (!room || room.lead?.id !== socketId || room.known.entryId !== entryId || room.known.state !== 'playing') return
     const now = this.#now()
+    room.lead.heardAt = now
     if (state === 'paused' || positionSeconds > room.known.positionSeconds + 0.2) {
       room.progressAt = now
       room.hasReloaded = false

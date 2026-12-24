@@ -51,6 +51,9 @@ export function createGateway(http: HttpServer, dependencies: Dependencies): Ser
     // Browsers don't apply CORS to websockets, so check where the page came from here.
     allowRequest: (request, decide) => decide(null, request.headers.origin === webOrigin),
     maxHttpBufferSize: 10_000,
+    // A phone or screen that loses its connection without a word is noticed within 9 seconds.
+    pingInterval: 5_000,
+    pingTimeout: 4_000,
   })
   live.attach(io)
   const opening = new RateLimiter(30, 60_000)

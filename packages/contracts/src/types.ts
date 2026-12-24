@@ -64,7 +64,7 @@ export interface PlaybackClock {
   positionSeconds: number
   /** The lead is waiting, for example on an advert. Followers wait too. */
   isStalled: boolean
-  lead: { memberId: string; kind: SpeakerKind } | null
+  lead: { speakerId: string; memberId: string; kind: SpeakerKind } | null
   /** False once a room speaker has been used, until the host carries on without it. */
   isFullyRemote: boolean
   trouble: Trouble | null

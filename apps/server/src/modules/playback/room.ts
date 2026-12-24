@@ -3,6 +3,8 @@ import type { Space } from '../../generated/prisma/client.ts'
 
 export interface LiveSpeaker extends Speaker {
   isVisible: boolean
+  /** When it last said where it was. */
+  heardAt: number
 }
 
 interface KnownPosition {
@@ -14,6 +16,8 @@ interface KnownPosition {
 }
 
 export const GRACE_MS = 10_000
+/** Even a connection found dead late gets a moment to come back. */
+export const SHORTEST_GRACE_MS = 3_000
 export const FAILURES_BEFORE_SLOWING = 3
 
 /** The speakers in one space and where its song is. Kept in memory while anyone is a speaker. */
@@ -80,7 +84,7 @@ export class Room {
       state,
       positionSeconds: this.positionNow(now),
       isStalled,
-      lead: this.lead && { memberId: this.lead.memberId, kind: this.lead.kind },
+      lead: this.lead && { speakerId: this.lead.id, memberId: this.lead.memberId, kind: this.lead.kind },
       isFullyRemote: this.isFullyRemote,
       trouble: this.#trouble(),
     }

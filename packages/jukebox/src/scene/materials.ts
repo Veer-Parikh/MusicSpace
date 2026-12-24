@@ -48,7 +48,9 @@ export function createVinylMaterial(): MeshPhysicalMaterial {
     metalness: 0,
     anisotropy: 0.92,
     anisotropyRotation: Math.PI / 2,
-    specularIntensity: 0.42,
+    specularIntensity: 0.34,
+    // The lamps are warm. A cool sheen keeps black records from looking brown.
+    specularColor: '#9db9dd',
     clearcoat: 0.25,
     clearcoatRoughness: 0.2,
   })
