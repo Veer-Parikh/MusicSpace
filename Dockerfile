@@ -26,7 +26,11 @@ FROM source AS server-build
 RUN npm run build -w apps/server
 
 FROM manifests AS server-deps
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --omit=dev -w apps/server
+# Better Auth names Next.js and test tools as optional companions, and npm installs those whenever
+# another workspace has them. With the server on its own, only what it needs is left, still at the
+# versions in the lockfile.
+RUN npm pkg set --json 'workspaces=["apps/server","packages/contracts"]' && npm pkg delete devDependencies
+RUN --mount=type=cache,target=/root/.npm npm install --no-audit --no-fund --omit=dev
 
 FROM base AS server
 ENV NODE_ENV=production PORT=4000
