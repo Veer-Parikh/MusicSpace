@@ -1,0 +1,110 @@
+'use client'
+
+import { useRef, type ReactNode } from 'react'
+import { QueueList } from '../queue/QueueList.tsx'
+import type { HostActions, QueueActions, SpaceState } from '../queue/types.ts'
+import { CodeKeys } from './CodeKeys.tsx'
+import { JukeboxView, type LevelChoice } from './JukeboxView.tsx'
+import { NowPlaying } from './NowPlaying.tsx'
+import { QrCode } from './QrCode.tsx'
+import styles from './Stage.module.css'
+import { TitleCard } from './TitleCard.tsx'
+import { useRegions } from './use-regions.ts'
+
+export interface StageProps {
+  state: SpaceState
+  viewerId: string
+  actions: QueueActions
+  /** Given only to the host. */
+  host?: HostActions
+  level: LevelChoice
+  joinUrl: string
+  /** What fills the screen while a song is on. Defaults to the song's artwork. */
+  screen?: ReactNode
+  /** Messages that need the host's attention. */
+  notice?: ReactNode
+  /** Small links and settings, top right. */
+  toolbar?: ReactNode
+}
+
+/** The big-screen view. The page lays everything out, and the jukebox is drawn around it. */
+export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, notice, toolbar }: StageProps) {
+  const stage = useRef<HTMLElement>(null)
+  const regions = useRegions(stage)
+  const { space, queue, current } = state
+  const isPaused = space.playback === 'paused'
+
+  return (
+    <main ref={stage} className={styles.stage} data-testid="stage">
+      {regions && <JukeboxView state={state} regions={regions} level={level} />}
+
+      <header className={styles.marquee}>
+        <h1 className={styles.name} dir="auto">
+          {space.name}
+        </h1>
+        {toolbar && <div className={styles.toolbar}>{toolbar}</div>}
+      </header>
+
+      <div className={styles.middle}>
+        <div className={styles.screenCell}>
+          <div className={styles.screen} data-region="screen" data-testid="screen">
+            {current ? (
+              (screen ?? <TitleCard entry={current} />)
+            ) : (
+              <div className={styles.welcome}>
+                <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.welcomeQr} />
+                <div>
+                  <p className={styles.welcomeText}>Scan to add the first song</p>
+                  <CodeKeys code={space.code} large />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className={styles.now}>
+          <NowPlaying state={state} />
+          {notice}
+          {host && current && (
+            <div className={styles.controls}>
+              <button type="button" className={styles.control} onClick={host.togglePlay}>
+                {isPaused ? 'Play' : 'Pause'}
+              </button>
+              <button type="button" className={styles.control} onClick={host.skip}>
+                Skip
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className={styles.rack} data-region="rack" />
+      <div className={styles.lamps} data-region="lamps" />
+
+      <section className={styles.side} aria-label="Queue">
+        <div className={styles.join}>
+          <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.joinQr} />
+          <div>
+            <p className={styles.joinText}>Join from your phone</p>
+            <CodeKeys code={space.code} />
+          </div>
+        </div>
+        <div className={styles.panel} data-region="panel" tabIndex={0} role="group" aria-label="Songs up next">
+          {queue.length > 0 ? (
+            <QueueList
+              queue={queue}
+              members={space.members}
+              viewerId={viewerId}
+              onVote={actions.vote}
+              onPlayNow={host?.playNow}
+              canRemove={(entry) => host !== undefined || entry.addedBy === viewerId}
+              onRemove={actions.remove}
+              size="stage"
+            />
+          ) : (
+            <p className={styles.empty}>Nothing waiting. The next song added plays next.</p>
+          )}
+        </div>
+      </section>
+    </main>
+  )
+}

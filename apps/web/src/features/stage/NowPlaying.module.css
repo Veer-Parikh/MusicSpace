@@ -1,0 +1,31 @@
+.card {
+  min-width: 0;
+}
+.kicker {
+  color: var(--color-lamp);
+  font-weight: 600;
+  font-size: 17px;
+}
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  margin-top: 6px;
+  font-family: var(--font-strip);
+  font-weight: 700;
+  font-size: clamp(20px, 1.7vw, 32px);
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+.channel {
+  margin-top: 10px;
+  font-family: var(--font-strip);
+  font-size: clamp(15px, 1vw, 19px);
+  color: var(--color-chrome);
+}
+.hint {
+  margin-top: 8px;
+  color: var(--color-steel);
+  font-size: clamp(15px, 1vw, 18px);
+}

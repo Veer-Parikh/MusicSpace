@@ -1,0 +1,54 @@
+.cabinet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.enamel {
+  fill: var(--color-enamel);
+}
+.trim {
+  fill: var(--color-chrome);
+  stroke: #6f7b7c;
+  stroke-width: 2;
+}
+.rail {
+  stroke: var(--color-chrome);
+  stroke-width: 5;
+}
+.platter {
+  fill: var(--color-enamel-lit);
+  stroke: var(--color-chrome);
+  stroke-width: 3;
+}
+.hub {
+  fill: var(--color-chrome);
+}
+.groove {
+  fill: none;
+  stroke: #3a3d40;
+  stroke-width: 1.5;
+}
+.edge {
+  stroke: #4a4e51;
+  stroke-width: 1.5;
+}
+.record {
+  transition: transform 620ms var(--ease-mechanical);
+}
+.spin {
+  animation: turn 1.333s linear infinite;
+}
+.spin[data-playing='false'] {
+  animation-play-state: paused;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

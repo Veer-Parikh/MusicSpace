@@ -1,0 +1,126 @@
+.strip {
+  --rule: var(--color-red);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-radius: 2px;
+  box-shadow: 0 1px 0 #fff8 inset, 0 2px 5px #0006;
+}
+.art {
+  align-self: center;
+  height: 58px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  margin-left: 8px;
+  background: var(--color-ink);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 10px;
+}
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--font-strip);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* The artist sits between two red bars, as on a printed strip. */
+.channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-strip);
+  font-size: 13px;
+  line-height: 1.25;
+}
+.channel::before,
+.channel::after {
+  content: '';
+  flex: 1 0 14px;
+  height: 5px;
+  border-block: 1.5px solid var(--rule);
+}
+.channel::before {
+  flex-grow: 0;
+}
+.channel > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-ink-soft);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.addedBy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
+}
+.quiet {
+  flex: none;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+.quiet:hover {
+  color: var(--rule);
+}
+
+/* A selection key: ivory, and it stays down once you have voted. */
+.key {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  width: 58px;
+  margin: 6px;
+  border-radius: var(--radius-key);
+  background: #fffdf6;
+  color: var(--rule);
+  box-shadow: 0 4px 0 #b9b09a, 0 5px 6px #0005;
+  transition: transform 90ms, box-shadow 90ms, background-color 160ms;
+}
+.key:hover {
+  background: #fff;
+}
+.key:active,
+.key[aria-pressed='true'] {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #b9b09a;
+}
+.key[aria-pressed='true'] {
+  background: var(--color-lamp);
+  color: var(--color-ink);
+}
+
+.strip[data-size='remote'] {
+  & .art {
+    height: 45px;
+  }
+  & .key {
+    width: 60px;
+  }
+  & .quiet {
+    min-height: 44px;
+    min-width: 44px;
+    margin-block: -12px;
+  }
+}

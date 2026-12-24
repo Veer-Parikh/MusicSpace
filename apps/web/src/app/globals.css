@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-*: initial;
+  --color-enamel: #12383a;
+  --color-enamel-deep: #0b2728;
+  --color-enamel-lit: #1c4d4f;
+  --color-chrome: #c9ced1;
+  --color-steel: #a3b8b7;
+  --color-paper: #f3efe2;
+  --color-paper-shade: #ddd5bf;
+  --color-red: #b3202a;
+  --color-lamp: #ffc46b;
+  --color-ink: #1b1a17;
+  --color-ink-soft: #5a5346;
+
+  /* System faces after each web font cover the scripts it lacks, such as Devanagari and Tamil. */
+  --font-badge: var(--font-badge), 'Nirmala UI', cursive;
+  --font-strip: var(--font-strip), 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Courier New', monospace;
+  --font-label: var(--font-label), 'Nirmala UI', 'Segoe UI', sans-serif;
+
+  --radius-key: 5px;
+  --ease-mechanical: cubic-bezier(0.3, 0.9, 0.35, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-enamel);
+    color: var(--color-paper);
+    font-family: var(--font-label);
+    color-scheme: dark;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-lamp);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='tab'] {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--color-lamp);
+    color: var(--color-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
