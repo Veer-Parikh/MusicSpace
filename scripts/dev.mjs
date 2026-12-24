@@ -2,10 +2,12 @@
 import { execSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const server = fileURLToPath(new URL('../apps/server/', import.meta.url))
+const web = fileURLToPath(new URL('../apps/web/', import.meta.url))
 const run = (command, cwd = root) => execSync(command, { cwd, stdio: 'inherit' })
 
 if (!existsSync(`${server}.env`)) {
@@ -24,7 +26,9 @@ run('npx prisma generate', server)
 run('npx prisma migrate deploy', server)
 
 // Both print to this terminal. When one stops, so does the other.
-const apps = ['server', 'web'].map((name) => spawn(`npm run dev -w apps/${name}`, { cwd: root, stdio: 'inherit', shell: true }))
+const start = (folder, tool, args) =>
+  spawn(process.execPath, [createRequire(`${folder}package.json`).resolve(tool), ...args], { cwd: folder, stdio: 'inherit' })
+const apps = [start(server, 'tsx/cli', ['watch', '--env-file=.env', 'src/main.ts']), start(web, 'next/dist/bin/next', ['dev', '-p', '3000'])]
 for (const app of apps) {
   app.on('exit', (code) => {
     for (const other of apps) other.kill()
