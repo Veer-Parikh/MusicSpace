@@ -17,6 +17,11 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 4,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // Times are only fair when nothing else is running, so they are measured last.
+  projects: [
+    { name: 'behaviour', testIgnore: 'speed.spec.ts' },
+    { name: 'speed', testMatch: 'speed.spec.ts', dependencies: ['behaviour'] },
+  ],
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: WEB,

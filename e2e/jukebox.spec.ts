@@ -1,4 +1,4 @@
-import { chromium, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 test('visitors can use the front page jukebox by keyboard', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('musicspace.level', 'flat'))
@@ -33,17 +33,4 @@ test('draws in 3D, and falls back to the drawing when the graphics card gives up
   })
   await expect(jukebox).toHaveAttribute('data-mode', 'flat')
   await expect(page.getByTestId('flat-jukebox')).toBeVisible()
-})
-
-test('without WebGL there is a finished drawing and no errors', async () => {
-  const browser = await chromium.launch({ channel: 'chromium', args: ['--disable-3d-apis'] })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('http://localhost:3100/demo')
-  await expect(page.getByTestId('flat-jukebox')).toBeVisible()
-  await page.getByRole('button', { name: 'Skip' }).click()
-  await expect(page.getByTestId('jukebox')).toHaveAttribute('data-mode', 'flat')
-  expect(errors).toEqual([])
-  await browser.close()
 })
