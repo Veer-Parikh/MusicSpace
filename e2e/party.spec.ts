@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { addSong, joinSpace, queueOf, startSpace } from './people.ts'
 
 test('a host and two guests, from joining to the third song', async ({ browser }) => {
@@ -21,10 +21,23 @@ test('a host and two guests, from joining to the third song', async ({ browser }
   await expect(queueOf(stage)).toHaveText(['Second Side', 'Bakelite Morning'])
 
   // A vote changes the order everywhere, quickly, and leaves the song alone.
-  const before = Date.now()
+  // Both browsers run on this machine, so their clocks agree.
+  await rohan.evaluate(() => document.addEventListener('click', () => (document.body.dataset.tappedAt = String(Date.now())), { capture: true, once: true }))
+  await stage.evaluate(() => {
+    const list = document.querySelector('[aria-label="Up next"]')!
+    new MutationObserver((_changes, observer) => {
+      if (!list.querySelector('h3')?.textContent?.startsWith('Bakelite')) return
+      document.body.dataset.movedAt = String(Date.now())
+      observer.disconnect()
+    }).observe(list, { childList: true, subtree: true })
+  })
   await rohan.getByRole('button', { name: /^Vote for Bakelite Morning/ }).click()
-  await expect(queueOf(stage)).toHaveText(['Bakelite Morning', 'Second Side'], { timeout: 1500 })
-  console.log(`vote to stage: under ${Date.now() - before} ms`)
+  await expect(queueOf(stage)).toHaveText(['Bakelite Morning', 'Second Side'])
+  const at = async (page: Page, name: string) => Number(await page.locator('body').getAttribute(name))
+  const delay = (await at(stage, 'data-moved-at')) - (await at(rohan, 'data-tapped-at'))
+  console.log(`vote to stage: ${delay} ms`)
+  expect(delay).toBeGreaterThan(0)
+  expect(delay).toBeLessThan(process.env.CI ? 1500 : 300)
   await expect(queueOf(asha)).toHaveText(['Bakelite Morning', 'Second Side'])
   await expect(player).toHaveAttribute('data-video', 'fakesong001')
 

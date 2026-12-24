@@ -12,8 +12,6 @@ export default defineConfig([
     '**/next-env.d.ts',
     'apps/server/src/generated/**',
     '.superpowers/**',
-    'frontend/**',
-    'backend/**',
     'test-results/**',
     'playwright-report/**',
   ]),
