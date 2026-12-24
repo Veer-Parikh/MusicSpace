@@ -13,15 +13,15 @@ interface PilastersProps {
 }
 
 const PIECES = 7
-const RADIUS = 0.13
+const RADIUS = 0.11
 /** Distance from the stage's edge to the middle of each column. Matches the page's padding. */
-export const PILASTER_INSET_PX = 27
+export const PILASTER_INSET_PX = 26
 
 /** The lit plastic columns at the cabinet's edges. They take on the two colours of the song. */
 export function Pilasters({ stage, light, chrome }: PilastersProps) {
   const tubes = useRef<InstancedMesh>(null)
   const bands = useRef<InstancedMesh>(null)
-  const material = useDisposable(() => createLitMaterial(0.62), [])
+  const material = useDisposable(() => createLitMaterial(0.75), [])
   const colour = useMemo(() => new Color(), [])
   const height = (stage.height - 56) / PX_PER_UNIT
   const piece = height / PIECES

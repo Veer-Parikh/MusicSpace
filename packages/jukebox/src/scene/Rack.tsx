@@ -69,14 +69,14 @@ export function Rack({ mechanism, layout, distance, satin }: RackProps) {
     const floor = layout.slots.cy - layout.slots.height / 2
     for (let i = 0; i <= RACK_CAPACITY; i++) {
       const x = slotX(i - 0.5, layout.slots)
-      object.position.set(x, floor + layout.radius * 0.16, RACK_Z)
-      object.rotation.set(0, Math.PI / 2 + RACK_TURN - Math.atan2(x, distance), 0)
-      object.scale.set(layout.radius * 1.1, layout.radius * 0.34, 0.018)
+      object.position.set(x, floor + layout.radius * 0.12, RACK_Z + layout.radius)
+      object.rotation.set(0, 0, 0)
+      object.scale.set(0.02, layout.radius * 0.24, 0.02)
       object.updateMatrix()
       comb.setMatrixAt(i, object.matrix)
     }
     comb.instanceMatrix.needsUpdate = true
-  }, [layout, distance, scratch])
+  }, [layout, scratch])
 
   return (
     <group name="rack">
@@ -84,7 +84,7 @@ export function Rack({ mechanism, layout, distance, satin }: RackProps) {
       <instancedMesh ref={labelMesh} name="labels" args={[label, labelMaterial, MAX_RECORDS]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={bandMesh} name="bands" args={[band, labelMaterial, MAX_RECORDS]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={combMesh} args={[undefined, satin, RACK_CAPACITY + 1]} castShadow receiveShadow frustumCulled={false}>
-        <boxGeometry />
+        <cylinderGeometry args={[1, 1, 1, 12]} />
       </instancedMesh>
     </group>
   )

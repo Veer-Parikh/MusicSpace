@@ -10,7 +10,7 @@
   width: 100%;
   height: 100dvh;
   min-height: 660px;
-  padding: 22px 48px 34px 40px;
+  padding: 24px 68px 36px 68px;
   overflow: hidden;
   isolation: isolate;
 }
@@ -26,7 +26,6 @@
   grid-area: marquee;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 24px;
 }
 .name {
@@ -38,6 +37,11 @@
   color: var(--color-paper);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.fluting {
+  flex: 1;
+  min-width: 1px;
+  height: 34px;
 }
 .toolbar {
   display: flex;
@@ -144,11 +148,6 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-steel) transparent;
 }
-.empty {
-  padding: 24px 8px;
-  color: var(--color-steel);
-  font-size: 18px;
-}
 
 /* A narrow left column has no room beside the screen, so the song moves underneath. */
 @container middle (max-width: 760px) {
@@ -159,7 +158,7 @@
 @media (max-width: 1240px) {
   .stage {
     gap: 26px 44px;
-    padding-inline: 30px 36px;
+    padding-inline: 60px;
     grid-template-rows: auto minmax(0, 1fr) 150px 50px;
   }
   .middle {
@@ -202,7 +201,15 @@
   .rack {
     display: none;
   }
+  .stage {
+    padding-inline: 24px;
+  }
   .panel {
     overflow: visible;
   }
+}
+
+/* Without the join code above it, the panel starts a little lower so its trim stays in view. */
+.panel:first-child {
+  margin-top: 16px;
 }

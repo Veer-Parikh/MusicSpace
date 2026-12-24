@@ -1,13 +1,15 @@
 import type { MeshStandardMaterial } from 'three'
 import type { WorldRect } from '../logic/index.ts'
-import { PALETTE } from './materials.ts'
-import { createSheet, createTrim, grow, type Opening } from './shapes.ts'
+import { createQuiltTexture, PALETTE } from './materials.ts'
+import { createSheet, createTrim, type Opening } from './shapes.ts'
 import { useDisposable } from './use-disposable.ts'
 
 const WINDOW_DEPTH = 2.7
 const PANEL_DEPTH = 0.16
 /** The machine continues past the window's edges, so records can leave the picture. */
 const HIDDEN_SIDE = 3
+const QUILT_SIZE = 0.62
+const FLUTES = [-0.32, 0, 0.32]
 
 export interface CabinetProps {
   outline: WorldRect
@@ -15,22 +17,25 @@ export interface CabinetProps {
   window: Opening
   lamps: Opening
   panel: Opening
+  /** Where the three chrome flutes run, beside the name. */
+  fluting: WorldRect
   chrome: MeshStandardMaterial
   enamel: MeshStandardMaterial
   satin: MeshStandardMaterial
 }
 
 /** The front of the machine: enamel, four openings, and the chrome around them. */
-export function Cabinet({ outline, screen, window, lamps, panel, chrome, enamel, satin }: CabinetProps) {
+export function Cabinet({ outline, screen, window, lamps, panel, fluting, chrome, enamel, satin }: CabinetProps) {
   const face = useDisposable(() => createSheet(outline, [screen, window, lamps, panel]), [outline, screen, window, lamps, panel])
   const screenTrim = useDisposable(() => createTrim(screen, 0.15, 0.1), [screen])
   const windowTrim = useDisposable(() => createTrim(window, 0.15, 0.1), [window])
   const lampTrim = useDisposable(() => createTrim(lamps, 0.07, 0.03), [lamps])
   const panelTrim = useDisposable(() => createTrim(panel, 0.1, 0.06), [panel])
-  const pinstripe = useDisposable(
-    () => createTrim({ rect: grow(screen.rect, 0.24), radius: screen.radius + 0.24 }, 0.022, 0.001),
-    [screen],
-  )
+  const quilt = useDisposable(() => {
+    const texture = createQuiltTexture()
+    texture.repeat.set((window.rect.width + HIDDEN_SIDE) / QUILT_SIZE, (window.rect.height + 1) / QUILT_SIZE)
+    return texture
+  }, [window])
   const inside = window.rect
   return (
     <group name="cabinet">
@@ -39,9 +44,11 @@ export function Cabinet({ outline, screen, window, lamps, panel, chrome, enamel,
       <mesh geometry={windowTrim} material={chrome} castShadow />
       <mesh geometry={lampTrim} material={chrome} />
       <mesh geometry={panelTrim} material={chrome} />
-      <mesh geometry={pinstripe}>
-        <meshStandardMaterial color={PALETTE.red} roughness={0.4} />
-      </mesh>
+      {FLUTES.map((offset) => (
+        <mesh key={offset} position={[fluting.cx, fluting.cy + offset * fluting.height, 0]} rotation-z={Math.PI / 2} material={chrome}>
+          <capsuleGeometry args={[0.032, Math.max(0.01, fluting.width - 0.064), 6, 16]} />
+        </mesh>
+      ))}
 
       {[
         { opening: screen, colour: '#050606' },
@@ -57,7 +64,7 @@ export function Cabinet({ outline, screen, window, lamps, panel, chrome, enamel,
       <group name="window" position={[inside.cx, inside.cy, 0]}>
         <mesh position={[-HIDDEN_SIDE / 2, 0, -WINDOW_DEPTH]} receiveShadow>
           <planeGeometry args={[inside.width + HIDDEN_SIDE, inside.height + 1]} />
-          <meshStandardMaterial color="#2a5c5d" roughness={0.55} metalness={0.35} />
+          <meshStandardMaterial color="#5f8281" roughness={0.36} metalness={0.85} bumpMap={quilt} bumpScale={5} />
         </mesh>
         <mesh position={[-HIDDEN_SIDE / 2, -inside.height / 2 - 0.02, -WINDOW_DEPTH / 2]} rotation-x={-Math.PI / 2} receiveShadow material={satin}>
           <planeGeometry args={[inside.width + HIDDEN_SIDE, WINDOW_DEPTH]} />

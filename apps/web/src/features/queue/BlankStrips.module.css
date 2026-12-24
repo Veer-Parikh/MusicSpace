@@ -1,0 +1,19 @@
+.blanks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 0;
+}
+.blanks:not(:first-child) {
+  margin-top: 8px;
+}
+.blanks span {
+  flex: none;
+  height: clamp(74px, 4.4vw, 100px);
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--color-red) 0 0) 50% calc(50% - 3px) / calc(100% - 28px) 1.5px no-repeat,
+    linear-gradient(var(--color-red) 0 0) 50% calc(50% + 3px) / calc(100% - 28px) 1.5px no-repeat,
+    var(--color-paper);
+  opacity: 0.2;
+}

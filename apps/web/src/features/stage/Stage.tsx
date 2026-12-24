@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from 'react'
 import { QueueList } from '../queue/QueueList.tsx'
 import type { HostActions, QueueActions, SpaceState } from '../queue/types.ts'
+import { BlankStrips } from '../queue/BlankStrips.tsx'
 import { CodeKeys } from './CodeKeys.tsx'
 import { JukeboxView, type LevelChoice } from './JukeboxView.tsx'
 import { NowPlaying } from './NowPlaying.tsx'
@@ -10,6 +11,9 @@ import { QrCode } from './QrCode.tsx'
 import styles from './Stage.module.css'
 import { TitleCard } from './TitleCard.tsx'
 import { useRegions } from './use-regions.ts'
+
+/** Enough cards to fill the panel on a tall screen. */
+const PANEL_STRIPS = 14
 
 export interface StageProps {
   state: SpaceState
@@ -42,6 +46,7 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
         <h1 className={styles.name} dir="auto">
           {space.name}
         </h1>
+        <div className={styles.fluting} data-region="fluting" />
         {toolbar && <div className={styles.toolbar}>{toolbar}</div>}
       </header>
 
@@ -81,15 +86,17 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
       <div className={styles.lamps} data-region="lamps" />
 
       <section className={styles.side} aria-label="Queue">
-        <div className={styles.join}>
-          <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.joinQr} />
-          <div>
-            <p className={styles.joinText}>Join from your phone</p>
-            <CodeKeys code={space.code} />
+        {current && (
+          <div className={styles.join}>
+            <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.joinQr} />
+            <div>
+              <p className={styles.joinText}>Join from your phone</p>
+              <CodeKeys code={space.code} />
+            </div>
           </div>
-        </div>
+        )}
         <div className={styles.panel} data-region="panel" tabIndex={0} role="group" aria-label="Songs up next">
-          {queue.length > 0 ? (
+          {queue.length > 0 && (
             <QueueList
               queue={queue}
               members={space.members}
@@ -100,9 +107,9 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
               onRemove={actions.remove}
               size="stage"
             />
-          ) : (
-            <p className={styles.empty}>Nothing waiting. The next song added plays next.</p>
           )}
+          {queue.length === 0 && <p className="sr-only">Nothing waiting. The next song added plays next.</p>}
+          <BlankStrips count={PANEL_STRIPS - queue.length} />
         </div>
       </section>
     </main>

@@ -1,7 +1,7 @@
 import type { Entry, Member } from '@musicspace/contracts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { NeutralToneMapping, PCFSoftShadowMap, type PerspectiveCamera } from 'three'
+import { NeutralToneMapping, PCFShadowMap, type PerspectiveCamera } from 'three'
 import {
   cameraDistance,
   FIELD_OF_VIEW,
@@ -27,7 +27,7 @@ import { Turntable } from './Turntable.tsx'
 import { useDisposable } from './use-disposable.ts'
 
 export interface JukeboxProps {
-  regions: { stage: Size; screen: Rect; rack: Rect; lamps: Rect; panel: Rect }
+  regions: { stage: Size; screen: Rect; rack: Rect; lamps: Rect; panel: Rect; fluting: Rect }
   queue: readonly Entry[]
   current: Entry | null
   isPlaying: boolean
@@ -51,7 +51,7 @@ export function Jukebox(props: JukeboxProps) {
       aria-hidden="true"
       frameloop="demand"
       dpr={level === 'full' ? [1, 2] : 1}
-      shadows={level === 'full' ? { type: PCFSoftShadowMap } : false}
+      shadows={level === 'full' ? { type: PCFShadowMap } : false}
       gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
       camera={{ fov: FIELD_OF_VIEW, position: [0, 0, cameraDistance(regions.stage)], near: 1, far: 60 }}
       onCreated={({ gl }) => {
@@ -86,8 +86,9 @@ export function JukeboxScene(props: JukeboxProps) {
       outline: { cx: 0, cy: 0, width: stage.width / 100 + 2, height: stage.height / 100 + 2 },
       screen: { rect: toWorld(regions.screen, stage), radius: 0.06 },
       window: { rect: window, radius: 0.12 },
-      lamps: { rect: toWorld(regions.lamps, stage), radius: 0.24 },
+      lamps: { rect: toWorld(regions.lamps, stage), radius: 0.25 },
       panel: { rect: grow(toWorld(regions.panel, stage), 0.14), radius: 0.12 },
+      fluting: toWorld(regions.fluting, stage),
       layout: layoutWindow(window),
     }
   }, [regions, stage])
@@ -160,5 +161,6 @@ function useAnimation({ canStepDown, reducedMotion, onReady, onStepDown }: Jukeb
       time.isReady = true
       onReady()
     }
-  })
+    // Runs before every part that draws, so each frame shows where things are now.
+  }, -1)
 }

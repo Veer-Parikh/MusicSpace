@@ -1,5 +1,5 @@
 import type { Entry } from '@musicspace/contracts'
-import { layoutWindow, RACK_CAPACITY, slotX, type Rect } from '@musicspace/jukebox/logic'
+import { layoutWindow, RACK_CAPACITY, restPose, type Rect, type Size } from '@musicspace/jukebox/logic'
 import styles from './FlatJukebox.module.css'
 import type { Regions } from './use-regions.ts'
 
@@ -11,6 +11,7 @@ interface FlatJukeboxProps {
 }
 
 const VINYL = '#17181a'
+const COLUMN = { inset: 26, width: 22, pieces: 7 }
 
 const Frame = ({ rect, fill, inset = 0 }: { rect: Rect; fill: string; inset?: number }) => (
   <g>
@@ -19,14 +20,41 @@ const Frame = ({ rect, fill, inset = 0 }: { rect: Rect; fill: string; inset?: nu
   </g>
 )
 
+const Columns = ({ stage, colours }: { stage: Size; colours: readonly [string, string] }) => {
+  const height = (stage.height - 56) / COLUMN.pieces
+  return (
+    <g>
+      {[COLUMN.inset, stage.width - COLUMN.inset].map((centre) =>
+        Array.from({ length: COLUMN.pieces }, (_, i) => (
+          <g key={`${centre}-${i}`}>
+            <rect
+              x={centre - COLUMN.width / 2}
+              y={28 + i * height}
+              width={COLUMN.width}
+              height={height}
+              className={styles.column}
+              style={{ fill: `color-mix(in oklab, ${colours[0]}, ${colours[1]} ${Math.round((i * 100) / (COLUMN.pieces - 1))}%)` }}
+            />
+            <rect x={centre - COLUMN.width / 2 - 3} y={24 + i * height} width={COLUMN.width + 6} height={8} rx={2} className={styles.band} />
+          </g>
+        )),
+      )}
+    </g>
+  )
+}
+
 /** The jukebox without 3D: a finished drawing for devices that can't run the scene, and for anyone who prefers it. */
 export function FlatJukebox({ regions, queue, current, isPlaying }: FlatJukeboxProps) {
-  const { stage, screen, rack, lamps, panel } = regions
+  const { stage, screen, rack, lamps, panel, fluting } = regions
   const window = rack && { cx: rack.x + rack.width / 2, cy: rack.y + rack.height / 2, width: rack.width, height: rack.height }
   const layout = window && layoutWindow(window)
   return (
     <svg className={styles.cabinet} viewBox={`0 0 ${stage.width} ${stage.height}`} aria-hidden="true" data-testid="flat-jukebox">
       <rect width={stage.width} height={stage.height} className={styles.enamel} />
+      <Columns stage={stage} colours={current?.colours ?? ['#ffc46b', '#c8553d']} />
+      {[0.18, 0.5, 0.82].map((share) => (
+        <line key={share} x1={fluting.x} x2={fluting.x + fluting.width} y1={fluting.y + fluting.height * share} y2={fluting.y + fluting.height * share} className={styles.flute} />
+      ))}
       <Frame rect={panel} fill="#0b2728" inset={14} />
       <Frame rect={screen} fill="#0a0b0b" />
       {window && layout && rack && (
@@ -53,8 +81,8 @@ export function FlatJukebox({ regions, queue, current, isPlaying }: FlatJukeboxP
             .map((entry, i) => ({ entry, i }))
             .sort((a, b) => b.i - a.i)
             .map(({ entry, i }) => {
-              const facing = i === 0 ? 0.72 : 0.3
-              const x = slotX(i, layout.slots) - (i === 0 ? layout.radius * 0.5 : 0)
+              const { x, turn } = restPose(i, layout)
+              const facing = Math.cos(turn)
               return (
                 <g key={entry.id} className={styles.record} style={{ transform: `translate(${x}px, ${window.cy}px)` }}>
                   <ellipse rx={layout.radius * facing} ry={layout.radius} fill={VINYL} className={styles.edge} />

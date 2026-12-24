@@ -33,7 +33,7 @@ export function Lamps({ panel, members, lastVote, reducedMotion, chrome }: Lamps
   useLayoutEffect(() => {
     const object = new Object3D()
     for (let i = 0; i < capacity; i++) {
-      object.position.set(panel.cx - panel.width / 2 + (i + 0.5) * PITCH, panel.cy, -0.1)
+      object.position.set(panel.cx - panel.width / 2 + (i + 0.5) * PITCH, panel.cy, 0)
       object.scale.set(RADIUS * 0.84, RADIUS * 0.84, RADIUS * 0.6)
       object.updateMatrix()
       bulbs.current?.setMatrixAt(i, object.matrix)

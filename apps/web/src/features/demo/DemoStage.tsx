@@ -8,12 +8,12 @@ import { useDemoSpace } from './use-demo-space.ts'
 
 const LEVELS: readonly LevelChoice[] = ['auto', 'full', 'light', 'flat']
 
-/** The stage with demo data, set up from the address: `?level=flat&queue=30&guests=on`. */
-export function PrototypeStage() {
+/** The stage with demo data, set up from the address: `?level=flat&queue=30&guests=off`. */
+export function DemoStage() {
   const params = useSearchParams()
   const level = LEVELS.find((choice) => choice === params.get('level')) ?? 'auto'
   const queueLength = Number(params.get('queue') ?? 12)
-  const demo = useDemoSpace({ queueLength, guests: params.get('guests') === 'on' })
+  const demo = useDemoSpace({ queueLength, guests: params.get('guests') !== 'off' })
   return (
     <Stage
       state={demo}

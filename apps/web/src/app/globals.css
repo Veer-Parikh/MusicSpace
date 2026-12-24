@@ -15,9 +15,9 @@
   --color-ink-soft: #5a5346;
 
   /* System faces after each web font cover the scripts it lacks, such as Devanagari and Tamil. */
-  --font-badge: var(--font-badge), 'Nirmala UI', cursive;
-  --font-strip: var(--font-strip), 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Courier New', monospace;
-  --font-label: var(--font-label), 'Nirmala UI', 'Segoe UI', sans-serif;
+  --font-badge: var(--face-badge), 'Nirmala UI', cursive;
+  --font-strip: var(--face-strip), 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Courier New', monospace;
+  --font-label: var(--face-label), 'Nirmala UI', 'Segoe UI', sans-serif;
 
   --radius-key: 5px;
   --ease-mechanical: cubic-bezier(0.3, 0.9, 0.35, 1);

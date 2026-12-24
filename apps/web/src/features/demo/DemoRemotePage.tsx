@@ -3,7 +3,7 @@
 import { DemoRemote } from './DemoRemote.tsx'
 import { useDemoSpace } from './use-demo-space.ts'
 
-export function PrototypeRemote() {
+export function DemoRemotePage() {
   const demo = useDemoSpace({ guests: false })
   return (
     <div className="flex min-h-dvh flex-col">

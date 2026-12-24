@@ -10,7 +10,7 @@ import {
 
 export const PALETTE = {
   enamel: '#12383a',
-  enamelDeep: '#0b2728',
+  enamelDeep: '#0e3337',
   chrome: '#c9ced1',
   lamp: '#ffc46b',
   paper: '#f3efe2',
@@ -48,10 +48,33 @@ export function createVinylMaterial(): MeshPhysicalMaterial {
     metalness: 0,
     anisotropy: 0.92,
     anisotropyRotation: Math.PI / 2,
-    specularIntensity: 1,
+    specularIntensity: 0.42,
     clearcoat: 0.25,
     clearcoatRoughness: 0.2,
   })
+}
+
+/** Diamond-quilted steel, as on the walls of a diner. The pattern is a height map. */
+export function createQuiltTexture(): DataTexture {
+  const size = 128
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = ((x + y) / size) * Math.PI
+      const v = ((x - y) / size) * Math.PI
+      const height = Math.pow(Math.abs(Math.sin(u) * Math.sin(v)), 0.45)
+      data.fill(Math.round(height * 255), (y * size + x) * 4, (y * size + x) * 4 + 3)
+      data[(y * size + x) * 4 + 3] = 255
+    }
+  }
+  const texture = new DataTexture(data, size, size)
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.magFilter = LinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 8
+  texture.needsUpdate = true
+  return texture
 }
 
 export const createLabelMaterial = (): MeshStandardMaterial => new MeshStandardMaterial({ roughness: 0.82, metalness: 0 })
@@ -63,7 +86,7 @@ export const createSatinMaterial = (): MeshStandardMaterial =>
   new MeshStandardMaterial({ color: '#8fa3a3', metalness: 0.92, roughness: 0.42 })
 
 export const createEnamelMaterial = (): MeshPhysicalMaterial =>
-  new MeshPhysicalMaterial({ color: PALETTE.enamel, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.09 })
+  new MeshPhysicalMaterial({ color: '#1a5053', roughness: 0.55, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12 })
 
 /** Lit plastic: each instance shines in its own colour, like the bulbs and tubes on a cabinet. */
 export function createLitMaterial(strength: number): MeshPhysicalMaterial {
@@ -75,7 +98,7 @@ export function createLitMaterial(strength: number): MeshPhysicalMaterial {
       .replace(
         '#include <emissivemap_fragment>',
         // Brightest where the surface faces you, as with a bulb behind it.
-        'totalEmissiveRadiance = vColor.rgb * litStrength * (0.35 + 0.65 * pow(max(0.0, normalize(vNormal).z), 1.6));',
+        'totalEmissiveRadiance = vColor.rgb * litStrength * (0.1 + 0.9 * pow(max(0.0, normalize(vNormal).z), 1.4));',
       )
   }
   material.customProgramCacheKey = () => 'lit-plastic'
@@ -86,5 +109,5 @@ const BLACK_VINYL = new Color('#08090a')
 
 /** Records are nearly black with a hint of colour, like the tinted singles pressed around 1950. */
 export function tintVinyl(target: Color, second: string): Color {
-  return target.set(second).lerp(BLACK_VINYL, 0.86)
+  return target.set(second).lerp(BLACK_VINYL, 0.988)
 }

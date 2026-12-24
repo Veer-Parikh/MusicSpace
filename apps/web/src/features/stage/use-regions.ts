@@ -3,7 +3,7 @@
 import type { Rect, Size } from '@musicspace/jukebox/logic'
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
-export type RegionName = 'screen' | 'rack' | 'lamps' | 'panel'
+export type RegionName = 'screen' | 'rack' | 'lamps' | 'panel' | 'fluting'
 export interface Regions {
   stage: Size
   screen: Rect
@@ -11,6 +11,8 @@ export interface Regions {
   rack: Rect | null
   lamps: Rect
   panel: Rect
+  /** The chrome lines beside the name. */
+  fluting: Rect
 }
 
 const measure = (stage: HTMLElement): Regions | null => {
@@ -21,9 +23,9 @@ const measure = (stage: HTMLElement): Regions | null => {
     if (!box || box.width === 0 || box.height === 0) return null
     return { x: box.x - frame.x, y: box.y - frame.y, width: box.width, height: box.height }
   }
-  const [screen, lamps, panel] = [rectOf('screen'), rectOf('lamps'), rectOf('panel')]
-  if (!screen || !lamps || !panel) return null
-  return { stage: { width: frame.width, height: frame.height }, screen, rack: rectOf('rack'), lamps, panel }
+  const [screen, lamps, panel, fluting] = [rectOf('screen'), rectOf('lamps'), rectOf('panel'), rectOf('fluting')]
+  if (!screen || !lamps || !panel || !fluting) return null
+  return { stage: { width: frame.width, height: frame.height }, screen, rack: rectOf('rack'), lamps, panel, fluting }
 }
 
 /** Measures the parts of the stage the jukebox is built around, and follows any change of size. */

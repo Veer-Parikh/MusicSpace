@@ -52,3 +52,16 @@
     animation: none;
   }
 }
+.flute {
+  stroke: var(--color-chrome);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.column {
+  stroke: #0006;
+  stroke-width: 1;
+  transition: fill 2s;
+}
+.band {
+  fill: var(--color-chrome);
+}

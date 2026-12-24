@@ -3,6 +3,9 @@ import type { NextConfig } from 'next'
 const config: NextConfig = {
   transpilePackages: ['@musicspace/contracts', '@musicspace/jukebox'],
   poweredByHeader: false,
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+  devIndicators: false,
   output: 'standalone',
   headers: async () => [
     {
