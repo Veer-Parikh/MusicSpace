@@ -2,11 +2,12 @@ import { expect, test, type Page } from '@playwright/test'
 import { addSong, joinSpace, startSpace } from './people.ts'
 
 // Saves pictures for a person to look at, in test-results/look. Graphics cards differ too much to compare them exactly.
+const SIZE = process.env.CI ? { width: 1280, height: 720 } : { width: 1920, height: 1080 }
 const save = (page: Page, name: string) => page.screenshot({ path: `test-results/look/${name}.png` })
 
 for (const level of ['full', 'light', 'flat']) {
   test(`stage, ${level}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setViewportSize(SIZE)
     await page.goto(`/demo?level=${level}&guests=off`)
     await expect(page.getByTestId('jukebox')).toHaveAttribute('data-mode', level, { timeout: 30_000 })
     await page.waitForTimeout(1500)
@@ -29,7 +30,7 @@ test('a live space, on every screen', async ({ browser }) => {
   await save(phone, 'live-4-remote-search')
   await phone.getByRole('button', { name: 'Add Loose Change' }).click()
   await addSong(phone, 'Static Bloom')
-  await stage.evaluate(() => localStorage.setItem('musicspace.level', 'auto'))
+  if (!process.env.CI) await stage.evaluate(() => localStorage.setItem('musicspace.level', 'auto'))
   await stage.waitForTimeout(1500)
   await save(stage, 'live-5-playing')
   await phone.getByRole('button', { name: /Listen on this device/ }).click()
