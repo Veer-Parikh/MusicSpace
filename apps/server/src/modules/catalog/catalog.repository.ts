@@ -23,7 +23,12 @@ export class CatalogRepository {
     return this.#db.searchUse.count({ where: { ...by, searchedAt: { gt: since } } })
   }
 
-  async recordSearch(spaceId: string, userId: string): Promise<void> {
-    await this.#db.searchUse.create({ data: { spaceId, userId } })
+  /** Returns the record's id, to take it back if the search fails. */
+  async recordSearch(spaceId: string, userId: string): Promise<string> {
+    return (await this.#db.searchUse.create({ data: { spaceId, userId } })).id
+  }
+
+  async forgetSearch(id: string): Promise<void> {
+    await this.#db.searchUse.deleteMany({ where: { id } })
   }
 }

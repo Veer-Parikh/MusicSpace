@@ -1,7 +1,6 @@
 import { createSpaceSchema, joinSpaceSchema, renameSpaceSchema, spaceCodeSchema } from '@musicspace/contracts'
 import { Router } from 'express'
 import { z } from 'zod'
-import { AppError } from '../../core/errors.ts'
 import type { RateLimiter } from '../../core/rate-limiter.ts'
 import { requireViewer, type FindViewer } from '../auth/viewer.ts'
 import type { SpacesService } from './spaces.service.ts'
@@ -9,23 +8,13 @@ import type { SpacesService } from './spaces.service.ts'
 interface Dependencies {
   spaces: SpacesService
   findViewer: FindViewer
-  /** Slows down anyone guessing codes, by network address. */
-  wrongCodes: RateLimiter
+  joining: RateLimiter
 }
 
 const memberIdSchema = z.uuid()
 
-export function createSpacesRoutes({ spaces, findViewer, wrongCodes }: Dependencies): Router {
+export function createSpacesRoutes({ spaces, findViewer, joining }: Dependencies): Router {
   const router = Router()
-
-  const guardCode = async <T>(address: string, work: () => Promise<T>): Promise<T> => {
-    try {
-      return await work()
-    } catch (error) {
-      if (error instanceof AppError && error.code === 'not-found') wrongCodes.take(address)
-      throw error
-    }
-  }
 
   router.post('/', async (request, response) => {
     const viewer = await requireViewer(findViewer, request)
@@ -39,14 +28,15 @@ export function createSpacesRoutes({ spaces, findViewer, wrongCodes }: Dependenc
   router.get('/:code', async (request, response) => {
     const code = spaceCodeSchema.parse(request.params.code)
     const viewer = await findViewer(request.headers)
-    response.json(await guardCode(request.ip ?? '', () => spaces.summary(code, viewer)))
+    response.json(await spaces.summary(code, viewer))
   })
 
   router.post('/:code/join', async (request, response) => {
     const code = spaceCodeSchema.parse(request.params.code)
     const viewer = await requireViewer(findViewer, request)
     const { name } = joinSpaceSchema.parse(request.body)
-    await guardCode(request.ip ?? '', () => spaces.join(code, viewer, name))
+    joining.take(viewer.userId)
+    await spaces.join(code, viewer, name)
     response.status(204).end()
   })
 

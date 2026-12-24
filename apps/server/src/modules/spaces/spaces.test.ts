@@ -139,9 +139,23 @@ test('deleting a space tells everyone in it', async () => {
 })
 
 test('someone guessing codes is stopped', async () => {
+  const code = await (await server.host()).createSpace()
+  const guest = await server.guest(code, 'Asha')
   const person = server.person()
   const statuses = []
   for (let i = 0; i < 32; i++) statuses.push((await person.send('GET', `/api/spaces/ZZZZZ${'23456789ABCDEFGHJKMNPQRSTUVWXYZ'[i % 31]}`)).status)
   expect(statuses[0]).toBe(404)
   expect(statuses.at(-1)).toBe(429)
+
+  // By now even a right guess says nothing, whichever way it is tried. People already inside notice nothing.
+  await person.becomeGuest()
+  expect((await person.send('GET', `/api/spaces/${code}`)).status).toBe(429)
+  expect((await person.join(code, 'Guesser')).status).toBe(429)
+  expect((await person.send('POST', `/api/spaces/${code}/leave`)).status).toBe(429)
+  expect((await person.send('GET', `/api/spaces/${code}/search?q=mono`)).status).toBe(429)
+  expect((await guest.add(code, 'fakesong001')).status).toBe(201)
+  expect((await guest.send('GET', `/api/spaces/${code}`)).status).toBe(200)
+
+  const [wrong, right] = [await person.tab().tryOpen('ZZZZZZ'), await person.tab().tryOpen(code)]
+  expect([wrong, right].map((reply) => !reply.ok && reply.error.code)).toEqual(['not-a-member', 'not-a-member'])
 })

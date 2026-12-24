@@ -35,3 +35,10 @@ export class AppError extends Error {
     this.status = DEFAULTS[code].status
   }
 }
+
+/** Nobody has a space with this code. Told apart so that guessing can be counted. */
+export class UnknownCodeError extends AppError {
+  constructor() {
+    super('not-found', 'No space has that code. Check it and try again.')
+  }
+}

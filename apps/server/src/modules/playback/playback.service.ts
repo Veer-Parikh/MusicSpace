@@ -1,11 +1,19 @@
-import { couldHaveEnded, SETUP_FAULT_CODE, UNPLAYABLE_CODES, type PlaybackClock, type SpacePatch, type SpeakerKind, type SpeakerReport } from '@musicspace/contracts'
+import {
+  couldHaveEnded,
+  SETUP_FAULT_CODE,
+  UNPLAYABLE_CODES,
+  type PlaybackClock,
+  type SpacePatch,
+  type SpeakerReport,
+  type StartSpeaker,
+} from '@musicspace/contracts'
 import type { Logger } from 'pino'
 import { AppError } from '../../core/errors.ts'
 import type { LiveChannel } from '../../core/live-channel.ts'
 import type { Space } from '../../generated/prisma/client.ts'
 import type { Viewer } from '../auth/viewer.ts'
 import type { QueueService } from '../queue/queue.service.ts'
-import type { ChangeListener, SpaceChange, SpaceChanges } from '../spaces/space-changes.ts'
+import type { ChangeListener, SpaceChange, SpaceChanges, SpaceUpdate } from '../spaces/space-changes.ts'
 import type { Access, SpacesService } from '../spaces/spaces.service.ts'
 import type { PlaybackRepository } from './playback.repository.ts'
 import { FAILURES_BEFORE_SLOWING, GRACE_MS, Room, SHORTEST_GRACE_MS } from './room.ts'
@@ -13,6 +21,14 @@ import { FAILURES_BEFORE_SLOWING, GRACE_MS, Room, SHORTEST_GRACE_MS } from './ro
 const STALL_MS = 60_000
 const RETRY_MS = 60_000
 const SAVE_EVERY_MS = 10_000
+/** What the clock is made of. A change to any of these has to reach every screen. */
+const CLOCK_FIELDS = ['playback', 'currentEntryId', 'isFullyRemote', 'isOldQueue'] as const satisfies readonly (keyof SpaceUpdate)[]
+
+/** A connection that wants to play the music. */
+interface Connection {
+  readonly id: string
+  readonly connected: boolean
+}
 
 interface Dependencies {
   repository: PlaybackRepository
@@ -60,20 +76,25 @@ export class PlaybackService implements ChangeListener {
 
   // ── Speakers ──────────────────────────────────────────────────────────────
 
-  async startSpeaker({ space, member, isHost }: Access, socketId: string, kind: SpeakerKind, isVisible = true): Promise<PlaybackClock> {
+  async startSpeaker({ space, member, isHost }: Access, connection: Connection, { kind, screenId, isVisible, isResuming }: StartSpeaker): Promise<PlaybackClock> {
     if (kind === 'room' && !isHost) throw new AppError('not-allowed')
+    const socketId = connection.id
     await this.#changes.run(space.id, async (change) => {
+      // It may have gone while this waited its turn.
+      if (!connection.connected) return
       const room = this.#rooms.get(space.id) ?? new Room(change.space, this.#now())
       this.#rooms.set(space.id, room)
       if (kind === 'room') {
-        for (const other of room.speakers.values()) {
-          if (other.kind !== 'room' || other.id === socketId) continue
+        const others = [...room.speakers.values()].filter((other) => other.kind === 'room' && other.id !== socketId)
+        // A laptop that wakes up must not take the music from the screen the host has started since.
+        if (isResuming && others.some((other) => other.screenId !== screenId)) return this.#live.stopSpeaker(socketId)
+        for (const other of others) {
           room.speakers.delete(other.id)
           this.#live.stopSpeaker(other.id)
         }
         change.set({ isFullyRemote: false })
       }
-      room.speakers.set(socketId, { id: socketId, memberId: member.id, isHost, kind, since: this.#now(), heardAt: this.#now(), isVisible })
+      room.speakers.set(socketId, { id: socketId, screenId, memberId: member.id, isHost, kind, since: this.#now(), heardAt: this.#now(), isVisible })
       room.failures = 0
       room.retryAt = null
       await change.checkAge()
@@ -83,21 +104,25 @@ export class PlaybackService implements ChangeListener {
   }
 
   /** `isGone` means the connection dropped, so the speaker gets a few seconds to come back. */
-  async stopSpeaker(spaceId: string, socketId: string, { isGone }: { isGone: boolean }): Promise<void> {
+  async stopSpeaker(spaceId: string, socketId: string, how: { isGone: boolean }): Promise<void> {
+    // In turn, so it can't overtake a start that is still waiting.
+    const needsSettling = await this.#changes.inTurn(spaceId, () => this.#dropSpeaker(spaceId, socketId, how))
+    if (needsSettling) await this.#settleNow(spaceId)
+  }
+
+  #dropSpeaker(spaceId: string, socketId: string, { isGone }: { isGone: boolean }): boolean {
     const room = this.#rooms.get(spaceId)
     const speaker = room?.speakers.get(socketId)
-    if (!room || !speaker) return
+    if (!room || !speaker) return false
     room.speakers.delete(socketId)
     const wasLead = room.lead?.id === socketId
-    if (isGone) {
-      if (!wasLead) return
-      room.lead = null
-      room.grace = { memberId: speaker.memberId, until: Math.max(speaker.heardAt + GRACE_MS, this.#now() + SHORTEST_GRACE_MS) }
-      if (speaker.kind === 'room' && room.known.state === 'playing') room.freeze(this.#now())
-      this.#publish(spaceId)
-      return
-    }
-    await this.#settleNow(spaceId)
+    if (!isGone) return true
+    if (!wasLead) return false
+    room.lead = null
+    room.grace = { memberId: speaker.memberId, until: Math.max(speaker.heardAt + GRACE_MS, this.#now() + SHORTEST_GRACE_MS) }
+    if (speaker.kind === 'room' && room.known.state === 'playing') room.freeze(this.#now())
+    this.#publish(spaceId)
+    return false
   }
 
   async setVisible(spaceId: string, socketId: string, isVisible: boolean): Promise<void> {
@@ -117,6 +142,7 @@ export class PlaybackService implements ChangeListener {
       room.progressAt = now
       room.hasReloaded = false
     }
+    if (state === 'playing') room.begunOn = room.lead.screenId
     if (state === 'playing' && positionSeconds > 0) room.failures = 0
     room.known = { ...room.known, positionSeconds, at: now, isStalled: state !== 'playing' }
     if (now - room.savedAt >= SAVE_EVERY_MS) {
@@ -158,6 +184,7 @@ export class PlaybackService implements ChangeListener {
     const { space } = await this.#spaces.hostAccess(code, viewer)
     await this.#changes.run(space.id, async (change) => {
       if (change.space.currentEntryId !== endingEntryId) throw new AppError('song-changed')
+      this.#rooms.get(space.id)?.forgive()
       await this.#moveOn(change, 'skipped')
     })
   }
@@ -167,6 +194,7 @@ export class PlaybackService implements ChangeListener {
     await this.#changes.run(space.id, async (change) => {
       if (change.space.currentEntryId !== endingEntryId) throw new AppError('song-changed')
       if (!(await this.#queue.isWaiting(change, entryId))) throw new AppError('song-not-waiting')
+      this.#rooms.get(space.id)?.forgive()
       await this.#moveOn(change, 'skipped', entryId)
     })
   }
@@ -181,11 +209,7 @@ export class PlaybackService implements ChangeListener {
   async resume(code: string, viewer: Viewer): Promise<void> {
     const { space } = await this.#spaces.hostAccess(code, viewer)
     await this.#changes.run(space.id, async (change) => {
-      const room = this.#rooms.get(space.id)
-      if (room) {
-        room.hasSetupFault = false
-        room.retryAt = null
-      }
+      this.#rooms.get(space.id)?.forgive()
       // Settling turns this into `playing` as soon as a speaker can play it.
       if (change.space.playback === 'paused') change.set({ playback: 'interrupted' })
     })
@@ -214,23 +238,32 @@ export class PlaybackService implements ChangeListener {
       change.set({ playback: 'interrupted', positionSeconds: room?.positionNow(now) ?? change.space.positionSeconds, positionAt: change.now })
       return
     }
-    const canStart = lead?.isVisible && !room?.retryAt && !isOldQueue
-    if (!canStart) return
-    if (playback === 'interrupted') change.set({ playback: 'playing', positionAt: change.now, lastActiveAt: change.now })
-    if (playback === 'idle') {
+    if (!room || !lead || isOldQueue) return
+    if (playback === 'playing' && !lead.isVisible && room.begunOn !== lead.screenId) {
+      // YouTube only starts a video that can be seen, so this one never got going here.
+      change.set({ playback: 'interrupted', positionAt: change.now })
+      return
+    }
+    if (room.retryAt !== null) return
+    const isBetweenSongs = playback === 'idle' || (playback === 'interrupted' && !change.space.currentEntryId)
+    if (isBetweenSongs) {
       const nextId = await this.#queue.nextUp(change)
       if (!nextId) return
       await this.#queue.replaceCurrent(change, nextId, 'played')
-      change.set({ playback: 'playing', positionSeconds: 0, positionAt: change.now, lastActiveAt: change.now })
+      // Set even while the screen is hidden, so the host hears what it is waiting for.
+      change.set({ playback: 'interrupted', positionSeconds: 0, positionAt: change.now })
+    }
+    if (change.space.playback === 'interrupted' && lead.isVisible) {
+      change.set({ playback: 'playing', positionAt: change.now, lastActiveAt: change.now, ...(lead.kind === 'room' && { isFullyRemote: false }) })
     }
   }
 
-  afterSave(space: Space, patch: SpacePatch | null): void {
+  afterSave(space: Space, patch: SpacePatch | null, update: SpaceUpdate): void {
     if (patch) this.#live.patch(space.id, patch)
     const room = this.#rooms.get(space.id)
     if (!room) {
-      // Nobody is a speaker, but people still need to hear about a new song or state.
-      if (patch && (patch.playback !== undefined || patch.currentEntryId !== undefined)) this.#live.clock(space.id, this.clock(space))
+      // Nobody is a speaker, but people still need to hear what has changed.
+      if (CLOCK_FIELDS.some((field) => field in update)) this.#live.clock(space.id, this.clock(space))
       return
     }
     room.follow(space, this.#now())
@@ -244,7 +277,8 @@ export class PlaybackService implements ChangeListener {
   }
 
   async #check(spaceId: string, room: Room, now: number): Promise<void> {
-    if (room.grace && now >= room.grace.until) {
+    // The second case only happens when an earlier try could not be saved.
+    if (room.grace ? now >= room.grace.until : !room.lead && room.known.state === 'playing') {
       await this.#settleNow(spaceId)
     } else if (room.retryAt !== null && now >= room.retryAt) {
       room.retryAt = null

@@ -4,12 +4,13 @@ import { toNodeHandler } from 'better-auth/node'
 import cors from 'cors'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import helmet from 'helmet'
-import { pino, type Logger } from 'pino'
+import type { Logger } from 'pino'
 import { pinoHttp } from 'pino-http'
 import type { Config } from './core/config.ts'
 import { createDatabase, type Database } from './core/db.ts'
 import { describeError } from './core/describe-error.ts'
 import { AppError } from './core/errors.ts'
+import { createLogger } from './core/logger.ts'
 import { LiveChannel } from './core/live-channel.ts'
 import { RateLimiter } from './core/rate-limiter.ts'
 import { CLIENT_ADDRESS_HEADER, createAuth } from './modules/auth/auth.ts'
@@ -30,6 +31,7 @@ import { createQueueRoutes } from './modules/queue/queue.routes.ts'
 import { QueueService } from './modules/queue/queue.service.ts'
 import { createGateway } from './modules/realtime/gateway.ts'
 import { Presence } from './modules/realtime/presence.ts'
+import { guardCodes } from './modules/spaces/guard-codes.ts'
 import { SpaceChanges } from './modules/spaces/space-changes.ts'
 import { SpacesRepository } from './modules/spaces/spaces.repository.ts'
 import { createSpacesRoutes } from './modules/spaces/spaces.routes.ts'
@@ -60,18 +62,24 @@ function chooseSource(config: Config, logger: Logger): SongSource {
     logger.warn('Using made-up songs. Set YOUTUBE_MODE=live for real ones')
     return createFakeSource()
   }
-  if (config.YOUTUBE_API_KEY) return createYouTubeSource(config.YOUTUBE_API_KEY)
+  if (config.YOUTUBE_API_KEY) return createYouTubeSource(config.YOUTUBE_API_KEY, logger)
   logger.warn('YOUTUBE_API_KEY is not set. Search is off, and pasted links still work')
   return createKeylessSource()
 }
 
 /** Puts the server together. Every part gets what it needs handed to it here, and nowhere else. */
 export async function createApp(config: Config, overrides: Overrides = {}): Promise<App> {
-  const logger = overrides.logger ?? pino({ level: config.LOG_LEVEL, redact: ['req.headers.cookie', 'res.headers["set-cookie"]'] })
+  const logger = overrides.logger ?? createLogger(config.LOG_LEVEL)
   const now = overrides.now ?? Date.now
   const source = overrides.source ?? chooseSource(config, logger)
   const db = createDatabase(config.DATABASE_URL)
-  const auth = createAuth(config, db, overrides.mailer ?? createMailer(config, logger), logger)
+  const auth = createAuth({
+    config,
+    db,
+    mailer: overrides.mailer ?? createMailer(config, logger),
+    logger,
+    beforeAccountDeleted: (userId) => spaces.deleteAllOf(userId),
+  })
   const findViewer = createFindViewer(auth)
 
   const live = new LiveChannel()
@@ -88,6 +96,7 @@ export async function createApp(config: Config, overrides: Overrides = {}): Prom
 
   const limiters = {
     wrongCodes: new RateLimiter(30, 10 * MINUTE_MS),
+    joining: new RateLimiter(20, MINUTE_MS),
     adding: new RateLimiter(20, MINUTE_MS),
     voting: new RateLimiter(90, MINUTE_MS),
     searching: new RateLimiter(20, MINUTE_MS),
@@ -125,12 +134,15 @@ export async function createApp(config: Config, overrides: Overrides = {}): Prom
   // The login library reads the request itself, so it has to come before the JSON reader.
   app.all('/api/auth/*splat', toNodeHandler(auth))
   app.use(express.json({ limit: '10kb' }))
+  const codes = guardCodes({ spaces, findViewer, wrongCodes: limiters.wrongCodes })
+  app.use('/api/spaces/:code', codes.before)
   app.use(
     '/api/spaces',
-    createSpacesRoutes({ spaces, findViewer, wrongCodes: limiters.wrongCodes }),
+    createSpacesRoutes({ spaces, findViewer, joining: limiters.joining }),
     createQueueRoutes({ queue, findViewer, adding: limiters.adding, voting: limiters.voting }),
     createCatalogRoutes({ catalog, spaces, findViewer, searching: limiters.searching }),
     createPlaybackRoutes({ playback, findViewer }),
+    codes.after,
   )
   app.use(() => {
     throw new AppError('not-found')

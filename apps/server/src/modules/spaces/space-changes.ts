@@ -6,7 +6,7 @@ import { KeyedQueue } from '../../core/keyed-queue.ts'
 
 const QUIET_MS = 12 * 60 * 60 * 1000
 
-type SpaceUpdate = Partial<
+export type SpaceUpdate = Partial<
   Pick<Space, 'name' | 'currentEntryId' | 'playback' | 'positionSeconds' | 'positionAt' | 'isFullyRemote' | 'isOldQueue' | 'lastActiveAt'>
 >
 
@@ -85,7 +85,7 @@ export interface ChangeListener {
   /** Runs inside every change, before it is saved, so playback can react to it. */
   beforeSave(change: SpaceChange): Promise<void>
   /** Runs once the change is saved. */
-  afterSave(space: Space, patch: SpacePatch | null): void
+  afterSave(space: Space, patch: SpacePatch | null, update: SpaceUpdate): void
 }
 
 /**
@@ -107,9 +107,14 @@ export class SpaceChanges {
     this.#listener = listener
   }
 
+  /** Waits for the changes already under way in this space, then runs something that saves nothing. */
+  inTurn<T>(spaceId: string, job: () => T): Promise<T> {
+    return this.#queue.run(spaceId, async () => job())
+  }
+
   run<T>(spaceId: string, work: (change: SpaceChange) => Promise<T>): Promise<T> {
     return this.#queue.run(spaceId, async () => {
-      const { result, space, patch } = await this.#db.$transaction(async (tx) => {
+      const { result, space, patch, update } = await this.#db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM "Space" WHERE id = ${spaceId}::uuid FOR UPDATE`
         const current = await tx.space.findUnique({ where: { id: spaceId } })
         if (!current) throw new AppError('not-found')
@@ -118,9 +123,9 @@ export class SpaceChanges {
         await this.#listener?.beforeSave(change)
         const { update, patch } = change.finish()
         const space = await tx.space.update({ where: { id: spaceId }, data: { ...update, ...(patch && { revision: { increment: 1 } }) } })
-        return { result, space, patch: patch && { ...patch, revision: space.revision } }
+        return { result, space, patch: patch && { ...patch, revision: space.revision }, update }
       })
-      this.#listener?.afterSave(space, patch)
+      this.#listener?.afterSave(space, patch, update)
       return result
     })
   }

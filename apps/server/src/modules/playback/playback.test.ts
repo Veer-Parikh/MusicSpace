@@ -317,14 +317,15 @@ test('while the stage is hidden the song finishes but the next one waits', async
   const { stage } = await party(NIGHT_BUS, SECOND_SIDE)
   await stage.speak('room')
   await playing(stage, 'Night Bus Home')
-  stage.socket.emit('speaker:visibility', { isVisible: false })
+  stage.report(1)
+  stage.show(false)
   await settle()
   expect(stage.clock.state).toBe('playing')
   server.skip(12_000)
   stage.ended()
   await soon(() => expect(stage.clock).toMatchObject({ state: 'interrupted', trouble: 'stage-hidden' }))
   expect(stage.current).toBe('Second Side')
-  stage.socket.emit('speaker:visibility', { isVisible: true })
+  stage.show(true)
   await playing(stage, 'Second Side')
 })
 
@@ -363,4 +364,165 @@ test('a restarted server remembers the song and where it was, and waits for the 
   expect(saved).toMatchObject({ playback: 'interrupted', positionSeconds: 25 })
   const phone = await host.open(code)
   expect(phone.current).toBe('Needle Drop')
+})
+
+test('a song added while the stage is idle and hidden waits, then starts when the stage is seen again', async () => {
+  const { host, code, stage } = await party()
+  await stage.speak('room')
+  stage.show(false)
+  await host.add(code, NIGHT_BUS)
+  await soon(() => expect(stage.clock).toMatchObject({ state: 'interrupted', trouble: 'stage-hidden' }))
+  expect(stage.current).toBe('Night Bus Home')
+  stage.show(true)
+  await playing(stage, 'Night Bus Home')
+})
+
+test('a stage that starts while hidden waits to be seen', async () => {
+  const { stage } = await party(NIGHT_BUS)
+  await stage.speak('room', { isVisible: false })
+  await soon(() => expect(stage.clock).toMatchObject({ state: 'interrupted', trouble: 'stage-hidden' }))
+  await later(130_000)
+  await later(130_000)
+  expect(stage.current).toBe('Night Bus Home')
+  stage.show(true)
+  await playing(stage, 'Night Bus Home')
+})
+
+test('a stage that is hidden before its song has begun waits, but a song that has begun carries on', async () => {
+  const { stage } = await party(NEEDLE)
+  await stage.speak('room')
+  await playing(stage, 'Needle Drop')
+  stage.show(false)
+  await soon(() => expect(stage.clock.trouble).toBe('stage-hidden'))
+  stage.show(true)
+  await playing(stage, 'Needle Drop')
+  stage.report(0.4)
+  stage.show(false)
+  await settle()
+  expect(stage.clock.state).toBe('playing')
+})
+
+test('with no speaker connected, the host\'s answers still reach every screen', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  const phone = await host.open(code)
+  stage.close()
+  await soon(() => expect(phone.clock.lead).toBeNull())
+  await later(11_000)
+  await soon(() => expect(phone.clock.trouble).toBe('room-lost'))
+  await later(1000)
+  await host.playback(code, 'without-room')
+  await soon(() => expect(phone.clock).toMatchObject({ isFullyRemote: true, trouble: null }))
+
+  server.skip(13 * 60 * 60 * 1000)
+  await host.add(code, SECOND_SIDE)
+  await soon(() => expect(phone.clock.trouble).toBe('old-queue'))
+  await host.send('POST', `/api/spaces/${code}/keep`)
+  await soon(() => expect(phone.clock.trouble).toBeNull())
+})
+
+test('after clearing, a stage that plays again and drops out is not replaced by a friend elsewhere', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  const friend = await (await server.guest(code, 'Far away')).open(code)
+  await friend.speak('personal')
+  await host.send('POST', `/api/spaces/${code}/clear`)
+  await host.add(code, SECOND_SIDE)
+  await playing(friend, 'Second Side')
+  stage.close()
+  await soon(() => expect(friend.clock.lead).toBeNull())
+  await later(11_000)
+  await soon(() => expect(friend.clock).toMatchObject({ lead: null, trouble: 'room-lost' }))
+})
+
+test('a screen that wakes up does not take the music back from the one that replaced it', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  const second = await host.open(code)
+  await second.speak('room')
+  await soon(() => expect(second.clock.lead?.speakerId).toBe(second.socket.id))
+  const woken = await host.open(code)
+  await woken.speak('room', { isResuming: true, screenId: stage.screenId })
+  await soon(() => expect(woken.stopped).toBe(1))
+  expect(second.stopped).toBe(0)
+  expect(second.clock.lead?.speakerId).toBe(second.socket.id)
+})
+
+test('a screen that reconnects before its old connection is missed keeps the music', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  const again = await host.open(code)
+  await again.speak('room', { isResuming: true, screenId: stage.screenId })
+  await soon(() => expect(again.clock.lead?.speakerId).toBe(again.socket.id))
+  expect(again.stopped).toBe(0)
+})
+
+test('a speaker that stops or disconnects while it is starting does not stay', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  const phone = await host.open(code)
+  const start = { kind: 'room', screenId: stage.screenId, isVisible: true, isResuming: false } as const
+  stage.socket.emit('speaker:start', start, () => undefined)
+  stage.socket.emit('speaker:stop')
+  await settle()
+  expect(phone.clock.lead).toBeNull()
+
+  for (let i = 0; i < 5; i++) {
+    const tab = await host.open(code)
+    // Something else is using the space, so the start has to wait its turn.
+    const busy = host.vote(code, phone.entry('Night Bus Home').id)
+    tab.socket.emit('speaker:start', { ...start, screenId: tab.screenId }, () => undefined)
+    setTimeout(() => tab.close(), 1)
+    await busy
+  }
+  await settle()
+  await later(11_000)
+  await settle()
+  expect(phone.clock.lead).toBeNull()
+})
+
+test('the host\'s own choice is played at once, even while failing songs are slowed down', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS, SECOND_SIDE, BAKELITE, NEEDLE, 'fakesong005')
+  await stage.speak('room')
+  for (const title of ['Night Bus Home', 'Second Side', 'Bakelite Morning']) {
+    await playing(stage, title)
+    stage.failed(5)
+  }
+  await soon(() => expect(stage.clock.trouble).toBe('songs-failing'))
+  await host.playback(code, 'play-now', { entryId: stage.snapshot.space.entries.find((e) => e.videoId === 'fakesong005')!.id, endingEntryId: stage.clock.entryId })
+  await soon(() => expect(stage.clock.state).toBe('playing'))
+})
+
+test('skipping past a setup fault clears its warning', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS, SECOND_SIDE)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  stage.failed(153)
+  await soon(() => expect(stage.clock.trouble).toBe('player-setup'))
+  await host.playback(code, 'skip', { endingEntryId: stage.clock.entryId })
+  await playing(stage, 'Second Side')
+  expect(stage.clock.trouble).toBeNull()
+})
+
+test('if the database fails as a stage is given up on, the pause is only late', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  const phone = await host.open(code)
+  stage.close()
+  await soon(() => expect(phone.clock.lead).toBeNull())
+  const { db } = server.app
+  const save = db.$transaction.bind(db) as unknown as (work: (tx: unknown) => Promise<unknown>) => Promise<unknown>
+  const failing = vi.spyOn(db, '$transaction').mockImplementation(((work: (tx: unknown) => Promise<unknown>) =>
+    save(async (tx) => {
+      await work(tx)
+      throw new Error('The database went away')
+    })) as never)
+  await later(11_000)
+  failing.mockRestore()
+  await later(1000)
+  await soon(() => expect(phone.clock).toMatchObject({ state: 'interrupted', trouble: 'room-lost' }))
 })

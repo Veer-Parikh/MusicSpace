@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { useTestApp } from '../../test/test-app.ts'
 
 const server = useTestApp()
@@ -90,4 +90,25 @@ test('deleting an account deletes its spaces', async () => {
   const code = await host.createSpace()
   expect((await host.send('POST', '/api/auth/delete-user', { password: 'correct-horse' })).status).toBe(200)
   expect((await server.person().send('GET', `/api/spaces/${code}`)).status).toBe(404)
+})
+
+test('a host who removed their own guest self still has their space after signing in', async () => {
+  const host = await server.host('Tidy')
+  const code = await host.createSpace()
+  const phone = await server.guest(code, 'Tidy on a phone')
+  const { viewerId } = (await phone.open(code)).snapshot
+  await host.send('DELETE', `/api/spaces/${code}/members/${viewerId}`)
+
+  await phone.send('POST', '/api/auth/sign-in/email', { email: 'tidy@example.test', password: 'correct-horse' })
+
+  expect((await phone.open(code)).snapshot.isHost).toBe(true)
+  expect((await host.send('PATCH', `/api/spaces/${code}`, { name: 'Still mine' })).status).toBe(204)
+})
+
+test('deleting an account tells everyone who has its spaces open', async () => {
+  const host = await server.host('Goer')
+  const code = await host.createSpace()
+  const tab = await (await server.guest(code, 'Asha')).open(code)
+  await host.send('POST', '/api/auth/delete-user', { password: 'correct-horse' })
+  await vi.waitFor(() => expect(tab.closed).toBe('deleted'))
 })

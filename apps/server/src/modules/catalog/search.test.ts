@@ -1,5 +1,6 @@
 import type { SearchResponse } from '@musicspace/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { AppError } from '../../core/errors.ts'
 import { useTestApp } from '../../test/test-app.ts'
 import { createFakeSource } from './fake-source.ts'
 
@@ -47,4 +48,13 @@ test('links to other sites are explained, and strangers cannot search', async ()
   const stranger = server.person()
   await stranger.becomeGuest()
   expect((await search(stranger, code, 'mono')).error?.code).toBe('not-a-member')
+})
+
+test('searches sent at the same moment cannot pass the limit, and one that YouTube failed is not counted', async () => {
+  const host = await server.host()
+  const code = await host.createSpace()
+  asked.mockRejectedValueOnce(new AppError('youtube-down'))
+  expect((await search(host, code, 'first')).error?.code).toBe('youtube-down')
+  const answers = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((text) => search(host, code, text)))
+  expect(answers.map((answer) => answer.status).sort()).toEqual([200, 200, 429, 429, 429])
 })

@@ -2,6 +2,8 @@ import { chooseLead, positionAt, type PlaybackClock, type PlaybackState, type Sp
 import type { Space } from '../../generated/prisma/client.ts'
 
 export interface LiveSpeaker extends Speaker {
+  /** Tells a page that has reconnected from a second screen. */
+  screenId: string
   isVisible: boolean
   /** When it last said where it was. */
   heardAt: number
@@ -30,6 +32,8 @@ export class Room {
   /** When the song last moved forward. */
   progressAt: number
   hasReloaded = false
+  /** The screen on which this song got under way. A hidden player may finish a song, but not begin one. */
+  begunOn: string | null = null
   failures = 0
   /** After several failures in a row: when to try the next song. */
   retryAt: number | null = null
@@ -63,6 +67,12 @@ export class Room {
     return best
   }
 
+  /** The host has stepped in, so forget earlier trouble and try again at once. */
+  forgive(): void {
+    this.hasSetupFault = false
+    this.retryAt = null
+  }
+
   freeze(now: number): void {
     this.known = { ...this.known, positionSeconds: this.positionNow(now), at: now, isStalled: true }
   }
@@ -72,7 +82,10 @@ export class Room {
     this.isFullyRemote = space.isFullyRemote
     this.isOldQueue = space.isOldQueue
     if (this.known.entryId === space.currentEntryId && this.known.state === space.playback) return
-    if (this.known.entryId !== space.currentEntryId) this.hasReloaded = false
+    if (this.known.entryId !== space.currentEntryId) {
+      this.hasReloaded = false
+      this.begunOn = null
+    }
     this.known = fromRow(space)
     this.progressAt = now
   }

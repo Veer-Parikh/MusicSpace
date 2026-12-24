@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { useTestApp } from '../../test/test-app.ts'
 
 const server = useTestApp()
@@ -31,4 +31,18 @@ test('guests who have not been back for 30 days are forgotten, hosts are not', a
   await server.app.housekeeping(new Date(Date.now() + 31 * DAY_MS))
   expect(await server.app.db.user.count({ where: { isAnonymous: true } })).toBe(0)
   expect((await server.person().send('GET', `/api/spaces/${code}`)).status).toBe(200)
+})
+
+test('a space whose half-played song is too old to keep starts fresh', async () => {
+  const host = await server.host()
+  const code = await host.createSpace()
+  const stage = await host.open(code)
+  const { body: song } = await host.add(code, 'fakesong001')
+  const { db } = server.app
+  await db.entry.update({ where: { id: song.entryId }, data: { status: 'playing', videoId: 'deletedvid0', detailsFetchedAt: new Date(Date.now() - 30 * DAY_MS) } })
+  await db.space.update({ where: { code }, data: { currentEntryId: song.entryId, playback: 'interrupted', positionSeconds: 40 } })
+  await server.app.housekeeping()
+  await stage.speak('room')
+  await host.add(code, 'fakesong002')
+  await vi.waitFor(() => expect([stage.current, stage.clock.state]).toEqual(['Second Side', 'playing']))
 })

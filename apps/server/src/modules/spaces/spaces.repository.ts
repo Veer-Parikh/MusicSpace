@@ -28,7 +28,7 @@ export class SpacesRepository {
     return this.#db.space.findMany({
       where: { hostId },
       orderBy: { lastActiveAt: 'desc' },
-      select: { code: true, name: true, lastActiveAt: true, _count: { select: { entries: { where: { status: 'waiting' } } } } },
+      select: { id: true, code: true, name: true, lastActiveAt: true, _count: { select: { entries: { where: { status: 'waiting' } } } } },
     })
   }
 

@@ -1,5 +1,6 @@
 import { videoIdFromLink, type Song } from '@musicspace/contracts'
 import { AppError } from '../../core/errors.ts'
+import { KeyedQueue } from '../../core/keyed-queue.ts'
 import { coloursFromArtwork, fallbackColours, type Colours } from './artwork-colours.ts'
 import type { CatalogRepository } from './catalog.repository.ts'
 import type { SongSource } from './song-source.ts'
@@ -16,7 +17,8 @@ export class CatalogService {
   readonly #source: SongSource
   readonly #repository: CatalogRepository
   readonly #allowance: SearchAllowance
-  #searching = new Map<string, Promise<Song[]>>()
+  readonly #searching = new Map<string, Promise<Song[]>>()
+  readonly #counting = new KeyedQueue()
 
   constructor(source: SongSource, repository: CatalogRepository, allowance: SearchAllowance) {
     this.#source = source
@@ -47,7 +49,25 @@ export class CatalogService {
     if (!this.#source.canSearch) throw new AppError('search-off')
     const running = this.#searching.get(query)
     if (running) return running
+    const search = this.#ask(spaceId, userId, query).finally(() => this.#searching.delete(query))
+    this.#searching.set(query, search)
+    return search
+  }
 
+  async #ask(spaceId: string, userId: string, query: string): Promise<Song[]> {
+    // One at a time, or searches sent together would all see the same count.
+    const use = await this.#counting.run('searches', () => this.#spend(spaceId, userId))
+    try {
+      const songs = await this.#source.search(query)
+      await this.#repository.saveSearch(query, songs)
+      return songs
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'youtube-down') await this.#repository.forgetSearch(use)
+      throw error
+    }
+  }
+
+  async #spend(spaceId: string, userId: string): Promise<string> {
     const since = new Date(Date.now() - DAY_MS)
     const [bySpace, byPerson] = await Promise.all([
       this.#repository.countSearches(since, { spaceId }),
@@ -57,12 +77,6 @@ export class CatalogService {
       throw new AppError('search-limit', `You have used your ${this.#allowance.perPerson} searches for today. Pasting a YouTube link still works.`)
     }
     if (bySpace >= this.#allowance.perSpace) throw new AppError('search-limit')
-
-    await this.#repository.recordSearch(spaceId, userId)
-    const search = this.#source.search(query).finally(() => this.#searching.delete(query))
-    this.#searching.set(query, search)
-    const songs = await search
-    await this.#repository.saveSearch(query, songs)
-    return songs
+    return this.#repository.recordSearch(spaceId, userId)
   }
 }

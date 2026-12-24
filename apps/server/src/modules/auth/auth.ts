@@ -11,7 +11,15 @@ import type { Mailer } from './mailer.ts'
 /** Set by our own middleware from the connection, so nobody can invent an address to dodge the limits. */
 export const CLIENT_ADDRESS_HEADER = 'x-musicspace-client-address'
 
-export function createAuth(config: Config, db: Database, mailer: Mailer, logger: Logger) {
+interface Dependencies {
+  config: Config
+  db: Database
+  mailer: Mailer
+  logger: Logger
+  beforeAccountDeleted(userId: string): Promise<void>
+}
+
+export function createAuth({ config, db, mailer, logger, beforeAccountDeleted }: Dependencies) {
   return betterAuth({
     appName: 'MusicSpace',
     baseURL: config.SERVER_URL,
@@ -29,7 +37,7 @@ export function createAuth(config: Config, db: Database, mailer: Mailer, logger:
         mailer.sendPasswordReset(user.email, url).catch((error: unknown) => logger.error({ error }, 'Could not send a reset email'))
       },
     },
-    user: { deleteUser: { enabled: true } },
+    user: { deleteUser: { enabled: true, beforeDelete: (user) => beforeAccountDeleted(user.id) } },
     session: { expiresIn: 60 * 60 * 24 * 60, updateAge: 60 * 60 * 24 },
     rateLimit: {
       enabled: config.NODE_ENV !== 'test',

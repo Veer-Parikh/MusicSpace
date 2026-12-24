@@ -30,6 +30,7 @@ export class QueueService {
     const colours = await this.#catalog.colours(song)
 
     return this.#changes.run(space.id, async (change) => {
+      await this.#spaces.checkStillInside(change, member.id)
       const waiting = await this.#repository.listWaiting(change.tx, space.id)
       const same = waiting.find((entry) => entry.videoId === videoId)
       if (same) {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   applyPatch,
   type AddSongResponse,
@@ -9,6 +10,7 @@ import {
   type SpaceClosedReason,
   type SpaceSnapshot,
   type SpeakerKind,
+  type StartSpeaker,
 } from '@musicspace/contracts'
 import { io, type Socket } from 'socket.io-client'
 
@@ -97,6 +99,7 @@ export class Person {
 /** An open page. It keeps its copy of the space up to date the way the web app does. */
 export class Tab {
   static readonly all = new Set<Tab>()
+  readonly screenId = randomUUID()
   readonly socket: Socket<ServerEvents, ClientEvents>
   #snapshot: SpaceSnapshot | null = null
   missedPatches = 0
@@ -156,8 +159,12 @@ export class Tab {
     this.#snapshot = reply.value
   }
 
-  async speak(kind: SpeakerKind): Promise<Reply<PlaybackClock>> {
-    return this.socket.timeout(3000).emitWithAck('speaker:start', { kind })
+  async speak(kind: SpeakerKind, how: Partial<StartSpeaker> = {}): Promise<Reply<PlaybackClock>> {
+    return this.socket.timeout(3000).emitWithAck('speaker:start', { kind, screenId: this.screenId, isVisible: true, isResuming: false, ...how })
+  }
+
+  show(isVisible: boolean): void {
+    this.socket.emit('speaker:visibility', { isVisible })
   }
 
   report(positionSeconds: number, state: 'playing' | 'paused' | 'stalled' = 'playing'): void {

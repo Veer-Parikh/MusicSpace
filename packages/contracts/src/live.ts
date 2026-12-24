@@ -1,6 +1,6 @@
 import type { ApiError } from './errors.ts'
-import type { SongFailed, SpeakerReport } from './requests.ts'
-import type { PlaybackClock, SpacePatch, SpaceSnapshot, SpeakerKind } from './types.ts'
+import type { SongFailed, SpeakerReport, StartSpeaker } from './requests.ts'
+import type { PlaybackClock, SpacePatch, SpaceSnapshot } from './types.ts'
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: ApiError }
 
@@ -21,7 +21,7 @@ export interface ServerEvents {
 /** Sent by a browser. */
 export interface ClientEvents {
   'space:open': (body: { code: string }, reply: (result: Reply<SpaceSnapshot>) => void) => void
-  'speaker:start': (body: { kind: SpeakerKind }, reply: (result: Reply<PlaybackClock>) => void) => void
+  'speaker:start': (body: StartSpeaker, reply: (result: Reply<PlaybackClock>) => void) => void
   'speaker:stop': () => void
   'speaker:visibility': (body: { isVisible: boolean }) => void
   'speaker:report': (body: SpeakerReport) => void

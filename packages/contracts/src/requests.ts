@@ -29,7 +29,14 @@ export const skipSchema = z.object({ endingEntryId: entryIdSchema })
 export const playNowSchema = z.object({ entryId: entryIdSchema, endingEntryId: entryIdSchema.nullable() })
 
 export const openSpaceSchema = z.object({ code: spaceCodeSchema })
-export const startSpeakerSchema = z.object({ kind: z.enum(['room', 'personal']) })
+export const startSpeakerSchema = z.object({
+  kind: z.enum(['room', 'personal']),
+  /** The same for as long as a page is open, so a page that reconnects is not taken for a second screen. */
+  screenId: z.string().min(16).max(64),
+  isVisible: z.boolean(),
+  /** True when the page starts again by itself after losing its connection, and nobody pressed anything. */
+  isResuming: z.boolean().default(false),
+})
 export const visibilitySchema = z.object({ isVisible: z.boolean() })
 export const speakerReportSchema = z.object({
   entryId: entryIdSchema,
@@ -40,4 +47,5 @@ export const songEndedSchema = z.object({ entryId: entryIdSchema })
 export const songFailedSchema = z.object({ entryId: entryIdSchema, code: z.number().int() })
 
 export type SpeakerReport = z.infer<typeof speakerReportSchema>
+export type StartSpeaker = z.input<typeof startSpeakerSchema>
 export type SongFailed = z.infer<typeof songFailedSchema>

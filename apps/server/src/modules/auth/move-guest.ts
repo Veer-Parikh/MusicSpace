@@ -14,10 +14,10 @@ export async function moveGuestToAccount(db: Database, guestId: string, accountI
       await tx.entry.updateMany({ where: { addedById: guest.id }, data: { addedById: own.id } })
       const votes = await tx.vote.findMany({ where: { memberId: guest.id } })
       await tx.vote.createMany({ data: votes.map(({ entryId }) => ({ entryId, memberId: own.id })), skipDuplicates: true })
-      await tx.member.update({
-        where: { id: own.id },
-        data: { leftAt: null, removedAt: own.removedAt ?? guest.removedAt },
-      })
+      // A removed guest stays removed under their account, but a host always keeps their own space.
+      const isHost = (await tx.space.count({ where: { id: guest.spaceId, hostId: accountId } })) > 0
+      const removedAt = isHost ? null : (own.removedAt ?? guest.removedAt)
+      await tx.member.update({ where: { id: own.id }, data: { leftAt: null, removedAt } })
       await tx.member.delete({ where: { id: guest.id } })
     }
   })

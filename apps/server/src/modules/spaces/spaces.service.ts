@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto'
 import { CODE_ALPHABET, CODE_LENGTH, LIMITS, type OwnSpace, type SpaceSummary, type SpaceView } from '@musicspace/contracts'
-import { AppError } from '../../core/errors.ts'
+import { AppError, UnknownCodeError } from '../../core/errors.ts'
 import type { LiveChannel } from '../../core/live-channel.ts'
 import type { Member, Space } from '../../generated/prisma/client.ts'
 import type { Viewer } from '../auth/viewer.ts'
 import type { Presence } from '../realtime/presence.ts'
-import type { SpaceChanges } from './space-changes.ts'
+import type { SpaceChange, SpaceChanges } from './space-changes.ts'
 import { toEntryView, toMemberView } from './space-view.ts'
 import type { SpacesRepository } from './spaces.repository.ts'
 
@@ -116,8 +116,30 @@ export class SpacesService {
 
   async delete(code: string, viewer: Viewer): Promise<void> {
     const { space } = await this.hostAccess(code, viewer)
-    await this.#repository.delete(space.id)
-    this.#live.close(space.id, 'deleted')
+    await this.#delete(space.id)
+  }
+
+  /** For a host who is deleting their account. */
+  async deleteAllOf(userId: string): Promise<void> {
+    for (const { id } of await this.#repository.listByHost(userId)) await this.#delete(id)
+  }
+
+  async #delete(spaceId: string): Promise<void> {
+    await this.#repository.delete(spaceId)
+    this.#live.close(spaceId, 'deleted')
+  }
+
+  async isInside(code: string, viewer: Viewer): Promise<boolean> {
+    return this.access(code, viewer).then(
+      () => true,
+      () => false,
+    )
+  }
+
+  /** Inside a change: someone may have been removed since their request began. */
+  async checkStillInside(change: SpaceChange, memberId: string): Promise<void> {
+    const member = await this.#repository.findMemberById(change.tx, change.space.id, memberId)
+    if (!member || member.removedAt) throw new AppError('removed-from-space')
   }
 
   /** Takes away someone's waiting songs and votes, and stops that browser coming back. */
@@ -171,7 +193,7 @@ export class SpacesService {
 
   async #find(code: string): Promise<Space> {
     const space = await this.#repository.findByCode(code)
-    if (!space) throw new AppError('not-found', 'No space has that code. Check it and try again.')
+    if (!space) throw new UnknownCodeError()
     return space
   }
 }

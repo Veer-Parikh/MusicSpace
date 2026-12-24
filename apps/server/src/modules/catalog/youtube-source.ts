@@ -1,4 +1,5 @@
 import type { Song } from '@musicspace/contracts'
+import type { Logger } from 'pino'
 import { z } from 'zod'
 import { AppError } from '../../core/errors.ts'
 import { parseDuration } from './duration.ts'
@@ -50,15 +51,19 @@ async function artwork(url: string): Promise<Uint8Array | null> {
 }
 
 /** Uses the YouTube Data API. One search costs 1 of 100 a day. Looking up details is nearly free. */
-export function createYouTubeSource(apiKey: string): SongSource {
+export function createYouTubeSource(apiKey: string, logger: Pick<Logger, 'warn'>): SongSource {
   const call = async <T>(path: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> => {
     const response = await request(`${API}/${path}?${new URLSearchParams({ ...params, key: apiKey })}`)
-    if (response.status === 403 || response.status === 429) {
-      const body = await response.text()
-      if (/quotaExceeded|rateLimitExceeded|dailyLimitExceeded/.test(body)) throw new AppError('search-limit')
+    if (!response.ok) {
+      const answer = await response.text()
+      if (/quotaExceeded|rateLimitExceeded|dailyLimitExceeded/.test(answer)) throw new AppError('search-limit')
+      logger.warn({ status: response.status, answer: answer.slice(0, 500) }, 'YouTube refused a request')
+      throw new AppError('youtube-down')
     }
-    if (!response.ok) throw new AppError('youtube-down')
-    return schema.parse(await response.json())
+    const answer = schema.safeParse(await response.json().catch(() => null))
+    if (answer.success) return answer.data
+    logger.warn({ error: answer.error }, 'YouTube sent something unexpected')
+    throw new AppError('youtube-down')
   }
 
   const details = async (videoIds: readonly string[]): Promise<Song[]> => {
@@ -113,7 +118,9 @@ export function createKeylessSource(): SongSource {
           const response = await request(`https://www.youtube.com/oembed?${new URLSearchParams({ format: 'json', url: watchUrl })}`)
           if (response.status >= 500) throw new AppError('youtube-down')
           if (!response.ok) return null
-          const { title, author_name: channel } = oembedSchema.parse(await response.json())
+          const answer = oembedSchema.safeParse(await response.json().catch(() => null))
+          if (!answer.success) throw new AppError('youtube-down')
+          const { title, author_name: channel } = answer.data
           return { videoId, title, channel, thumbnailUrl: thumbnailFor(videoId), durationSeconds: null, isLive: false }
         }),
       )

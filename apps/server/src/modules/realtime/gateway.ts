@@ -16,7 +16,7 @@ import type { Logger } from 'pino'
 import { Server, type Socket } from 'socket.io'
 import type { z } from 'zod'
 import { describeError } from '../../core/describe-error.ts'
-import { AppError } from '../../core/errors.ts'
+import { AppError, UnknownCodeError } from '../../core/errors.ts'
 import { memberRoom, type LiveChannel } from '../../core/live-channel.ts'
 import { RateLimiter } from '../../core/rate-limiter.ts'
 import type { FindViewer, Viewer } from '../auth/viewer.ts'
@@ -43,6 +43,11 @@ interface Dependencies {
   logger: Logger
 }
 
+/** Over the live connection an unknown code looks the same as a space you haven't joined, so it can't be used to guess codes. */
+const hideUnknownCode = (error: unknown): never => {
+  throw error instanceof UnknownCodeError ? new AppError('not-a-member') : error
+}
+
 /** Connects browsers to a space: who is here, what changed, and what the speakers say. */
 export function createGateway(http: HttpServer, dependencies: Dependencies): Server {
   const { webOrigin, findViewer, spaces, playback, presence, live, logger } = dependencies
@@ -57,6 +62,7 @@ export function createGateway(http: HttpServer, dependencies: Dependencies): Ser
   })
   live.attach(io)
   const opening = new RateLimiter(30, 60_000)
+  const speaking = new RateLimiter(60, 60_000)
   const leaving = new Set<NodeJS.Timeout>()
 
   io.use((socket, next) => {
@@ -111,16 +117,18 @@ export function createGateway(http: HttpServer, dependencies: Dependencies): Ser
       'space:open',
       handle(openSpaceSchema, async ({ code }) => {
         opening.take(socket.data.viewer.userId)
-        const access = await spaces.access(code, socket.data.viewer)
+        const access = await spaces.access(code, socket.data.viewer).catch(hideUnknownCode)
         const { space, member, isHost } = access
+        if (socket.data.access && socket.data.access.space.id !== space.id) await leaveSpace(false)
+        // Nobody would ever clear up after a browser that has already gone.
+        if (!socket.connected) throw new AppError('bad-request')
         const isHere = presence.has(space.id, member.id)
         if (!isHere && !isHost && presence.count(space.id) >= LIMITS.connectedPeople) throw new AppError('space-full')
-        if (socket.data.access && socket.data.access.space.id !== space.id) await leaveSpace(false)
-
         socket.data.access = access
+        const hasArrived = presence.add(space.id, member.id, socket.id)
         // Listen before reading, so no change can fall between the two.
         await socket.join([space.id, memberRoom(member.id)])
-        if (presence.add(space.id, member.id, socket.id)) await spaces.showPresence(space.id, member.id)
+        if (hasArrived) await spaces.showPresence(space.id, member.id)
         const fresh = await spaces.access(code, socket.data.viewer)
         return {
           revision: fresh.space.revision,
@@ -131,12 +139,18 @@ export function createGateway(http: HttpServer, dependencies: Dependencies): Ser
         }
       }),
     )
-    socket.on('speaker:start', handle(startSpeakerSchema, ({ kind }) => playback.startSpeaker(opened(), socket.id, kind)))
+    socket.on('speaker:start', handle(startSpeakerSchema, (body) => {
+      speaking.take(socket.data.viewer.userId)
+      return playback.startSpeaker(opened(), socket, body)
+    }))
     socket.on('speaker:stop', () => {
       const access = socket.data.access
       if (access) playback.stopSpeaker(access.space.id, socket.id, { isGone: false }).catch((error: unknown) => logger.error({ error }, 'Could not stop a speaker'))
     })
-    socket.on('speaker:visibility', handle(visibilitySchema, ({ isVisible }) => playback.setVisible(opened().space.id, socket.id, isVisible)))
+    socket.on('speaker:visibility', handle(visibilitySchema, ({ isVisible }) => {
+      speaking.take(socket.data.viewer.userId)
+      return playback.setVisible(opened().space.id, socket.id, isVisible)
+    }))
     socket.on('speaker:report', handle(speakerReportSchema, (report) => playback.report(opened().space.id, socket.id, report)))
     socket.on('speaker:ended', handle(songEndedSchema, ({ entryId }) => playback.ended(opened().space.id, socket.id, entryId)))
     socket.on('speaker:failed', handle(songFailedSchema, ({ entryId, code }) => playback.failed(opened().space.id, socket.id, entryId, code)))

@@ -20,11 +20,20 @@ export class RateLimiter {
 
   /** Throws `too-many-requests` when the key has used up its allowance. */
   take(key: string): void {
-    const now = this.#now()
-    const { tokens, at } = this.#allowances.get(key) ?? { tokens: this.#limit, at: now }
-    const refilled = Math.min(this.#limit, tokens + ((now - at) / this.#windowMs) * this.#limit)
-    if (refilled < 1) throw new AppError('too-many-requests')
-    this.#allowances.set(key, { tokens: refilled - 1, at: now })
+    const tokens = this.#left(key)
+    if (tokens < 1) throw new AppError('too-many-requests')
+    this.#allowances.set(key, { tokens: tokens - 1, at: this.#now() })
+  }
+
+  /** Whether the next `take` would be refused. */
+  isEmpty(key: string): boolean {
+    return this.#left(key) < 1
+  }
+
+  #left(key: string): number {
+    const allowance = this.#allowances.get(key)
+    if (!allowance) return this.#limit
+    return Math.min(this.#limit, allowance.tokens + ((this.#now() - allowance.at) / this.#windowMs) * this.#limit)
   }
 
   /** Forgets keys that have a full allowance again. */
