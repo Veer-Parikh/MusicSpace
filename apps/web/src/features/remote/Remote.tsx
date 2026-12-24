@@ -2,6 +2,7 @@
 
 import type { Entry } from '@musicspace/contracts'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { PLAYBACK_LABELS } from '../queue/playback-labels.ts'
 import { QueueList } from '../queue/QueueList.tsx'
 import type { HostActions, QueueActions, SpaceState } from '../queue/types.ts'
 import styles from './Remote.module.css'
@@ -66,7 +67,7 @@ export function Remote({ state, viewerId, actions, host, search, played, notice,
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={current.thumbnailUrl} alt="" className={styles.art} />
               <div className={styles.song}>
-                <p className={styles.kicker}>{space.playback === 'paused' ? 'Paused' : 'Now playing'}</p>
+                <p className={styles.kicker}>{PLAYBACK_LABELS[space.playback]}</p>
                 <h2 className={styles.title} title={current.title} dir="auto">
                   {current.title}
                 </h2>
@@ -76,7 +77,11 @@ export function Remote({ state, viewerId, actions, host, search, played, notice,
               </div>
             </>
           ) : (
-            <p className={styles.quiet}>Nothing playing. The next song added starts right away.</p>
+            <p className={styles.quiet}>
+              {queue.length > 0
+                ? 'Nothing playing. The music starts when the host presses “Play music here” on the big screen.'
+                : 'Nothing playing. The next song added plays first.'}
+            </p>
           )}
         </section>
         {host && current && (
@@ -125,7 +130,7 @@ export function Remote({ state, viewerId, actions, host, search, played, notice,
                       {entry.channel}
                     </p>
                   </div>
-                  <button type="button" onClick={() => actions.addAgain(entry)} aria-label={`Add ${entry.title} again`}>
+                  <button type="button" onClick={() => actions.addAgain(entry)} aria-label={`Add again: ${entry.title}`}>
                     Add again
                   </button>
                 </li>

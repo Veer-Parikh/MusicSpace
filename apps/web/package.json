@@ -6,13 +6,13 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "next start",
+    "build-and-start": "next build && next start",
     "typecheck": "next typegen && tsc -p ."
   },
   "dependencies": {
     "@musicspace/contracts": "*",
     "@musicspace/jukebox": "*",
-    "better-auth": "1.7.32",
     "next": "16.5.3",
     "qrcode": "1.5.4",
     "react": "19.3.1",

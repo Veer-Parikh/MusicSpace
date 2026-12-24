@@ -22,9 +22,12 @@ export interface StageProps {
   /** Given only to the host. */
   host?: HostActions
   level: LevelChoice
-  joinUrl: string
-  /** What fills the screen while a song is on. Defaults to the song's artwork. */
+  /** Leave it out where there is nothing to join. */
+  joinUrl?: string
+  /** What fills the screen. Defaults to the song's artwork, or the join code when nothing is on. */
   screen?: ReactNode
+  /** The button that starts the music on this screen. */
+  start?: ReactNode
   /** Messages that need the host's attention. */
   notice?: ReactNode
   /** Small links and settings, top right. */
@@ -32,7 +35,7 @@ export interface StageProps {
 }
 
 /** The big-screen view. The page lays everything out, and the jukebox is drawn around it. */
-export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, notice, toolbar }: StageProps) {
+export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, start, notice, toolbar }: StageProps) {
   const stage = useRef<HTMLElement>(null)
   const regions = useRegions(stage)
   const { space, queue, current } = state
@@ -53,30 +56,33 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
       <div className={styles.middle}>
         <div className={styles.screenCell}>
           <div className={styles.screen} data-region="screen" data-testid="screen">
-            {current ? (
-              (screen ?? <TitleCard entry={current} />)
-            ) : (
+            {screen ?? (current ? <TitleCard entry={current} /> : (
               <div className={styles.welcome}>
-                <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.welcomeQr} />
+                {joinUrl && <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.welcomeQr} />}
                 <div>
-                  <p className={styles.welcomeText}>Scan to add the first song</p>
+                  <p className={styles.welcomeText}>{queue.length === 0 ? 'Scan to add the first song' : 'Scan to add a song'}</p>
                   <CodeKeys code={space.code} large />
                 </div>
               </div>
-            )}
+            ))}
           </div>
         </div>
         <div className={styles.now}>
           <NowPlaying state={state} />
           {notice}
-          {host && current && (
+          {(start || (host && current)) && (
             <div className={styles.controls}>
-              <button type="button" className={styles.control} onClick={host.togglePlay}>
-                {isPaused ? 'Play' : 'Pause'}
-              </button>
-              <button type="button" className={styles.control} onClick={host.skip}>
-                Skip
-              </button>
+              {start}
+              {host && current && (
+                <>
+                  <button type="button" className={styles.control} onClick={host.togglePlay}>
+                    {isPaused ? 'Play' : 'Pause'}
+                  </button>
+                  <button type="button" className={styles.control} onClick={host.skip}>
+                    Skip
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -86,7 +92,7 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
       <div className={styles.lamps} data-region="lamps" />
 
       <section className={styles.side} aria-label="Queue">
-        {current && (
+        {joinUrl && (current || screen) && (
           <div className={styles.join}>
             <QrCode value={joinUrl} label={`QR code to join ${space.name}`} className={styles.joinQr} />
             <div>

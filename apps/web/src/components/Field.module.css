@@ -1,0 +1,26 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.label {
+  font-size: 18px;
+  font-weight: 600;
+}
+.input {
+  min-height: 52px;
+  width: 100%;
+  padding: 0 14px;
+  border: 2px solid var(--color-chrome);
+  border-radius: 8px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 19px;
+}
+.input[aria-invalid='true'] {
+  border-color: var(--color-lamp);
+}
+.hint {
+  color: var(--color-steel);
+  font-size: 16px;
+}

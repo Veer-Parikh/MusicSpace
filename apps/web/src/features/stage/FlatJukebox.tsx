@@ -11,6 +11,7 @@ interface FlatJukeboxProps {
 }
 
 const VINYL = '#17181a'
+const SHORTEST_FLUTING = 60
 const COLUMN = { inset: 26, width: 22, pieces: 7 }
 
 const Frame = ({ rect, fill, inset = 0 }: { rect: Rect; fill: string; inset?: number }) => (
@@ -51,11 +52,11 @@ export function FlatJukebox({ regions, queue, current, isPlaying }: FlatJukeboxP
   return (
     <svg className={styles.cabinet} viewBox={`0 0 ${stage.width} ${stage.height}`} aria-hidden="true" data-testid="flat-jukebox">
       <rect width={stage.width} height={stage.height} className={styles.enamel} />
-      <Columns stage={stage} colours={current?.colours ?? ['#ffc46b', '#c8553d']} />
-      {[0.18, 0.5, 0.82].map((share) => (
+      {rack && <Columns stage={stage} colours={current?.colours ?? ['#ffc46b', '#c8553d']} />}
+      {(fluting.width < SHORTEST_FLUTING ? [] : [0.18, 0.5, 0.82]).map((share) => (
         <line key={share} x1={fluting.x} x2={fluting.x + fluting.width} y1={fluting.y + fluting.height * share} y2={fluting.y + fluting.height * share} className={styles.flute} />
       ))}
-      <Frame rect={panel} fill="#0b2728" inset={14} />
+      <Frame rect={panel} fill="#0b2728" inset={rack ? 14 : 0} />
       <Frame rect={screen} fill="#0a0b0b" />
       {window && layout && rack && (
         <g>

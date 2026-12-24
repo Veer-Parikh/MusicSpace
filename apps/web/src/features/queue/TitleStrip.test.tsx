@@ -41,6 +41,6 @@ test('host controls only appear when they are given', () => {
   const { rerender } = render(<TitleStrip entry={entry({})} addedByName="Asha" hasVoted={false} onVote={noop} size="stage" />)
   expect(screen.queryByRole('button', { name: /play night bus now/i })).toBeNull()
   rerender(<TitleStrip entry={entry({})} addedByName="Asha" hasVoted={false} onVote={noop} onPlayNow={noop} onRemove={noop} size="stage" />)
-  expect(screen.getByRole('button', { name: 'Play Night Bus now' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Play now: Night Bus' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Remove Night Bus' })).toBeVisible()
 })

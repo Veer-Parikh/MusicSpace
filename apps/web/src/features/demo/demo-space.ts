@@ -45,7 +45,13 @@ function createRandom(seed: number): () => number {
   }
 }
 
-export function createDemoSpace({ seed = 7, queueLength = 12 }: { seed?: number; queueLength?: number } = {}): DemoStore {
+export interface DemoOptions {
+  seed?: number
+  queueLength?: number
+  name?: string
+}
+
+export function createDemoSpace({ seed = 7, queueLength = 12, name = 'Friday Night' }: DemoOptions = {}): DemoStore {
   const random = createRandom(seed)
   const pick = <T>(items: readonly T[]): T | undefined => items[Math.floor(random() * items.length)]
   let clock = 0
@@ -120,7 +126,7 @@ export function createDemoSpace({ seed = 7, queueLength = 12 }: { seed?: number;
     return {
       ...derive({
         code: 'QJW7UP',
-        name: 'Friday Night',
+        name,
         entries: [first, ...seedEntries(queueLength)],
         currentEntryId: first.id,
         playback: 'playing',

@@ -1,0 +1,30 @@
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 10px;
+}
+.box label {
+  flex-basis: 100%;
+  font-size: 18px;
+  font-weight: 500;
+}
+.box input {
+  width: 9.2em;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--color-chrome);
+  border-radius: 8px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-strip);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.box p:not(:empty) {
+  flex-basis: 100%;
+  color: var(--color-lamp);
+  font-size: 17px;
+}

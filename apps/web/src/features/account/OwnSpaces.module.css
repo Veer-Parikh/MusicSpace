@@ -1,0 +1,42 @@
+.spaces {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* The same typed card as a song in the queue. */
+.space {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 18px 16px 20px;
+  border-left: 10px solid var(--color-red);
+  border-radius: 3px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: 0 2px 5px #0006;
+}
+.about {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.about h2 {
+  font-family: var(--font-strip);
+  font-size: 21px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.about p {
+  margin-top: 2px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-strip);
+  font-size: 16px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.delete {
+  color: var(--color-ink);
+}

@@ -6,7 +6,8 @@ const config: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   devIndicators: false,
-  output: 'standalone',
+  // The Docker image needs a self-contained build. `next start` needs an ordinary one.
+  output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
   headers: async () => [
     {
       source: '/:path*',

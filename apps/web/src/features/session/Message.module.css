@@ -1,0 +1,28 @@
+.holder {
+  position: fixed;
+  z-index: 20;
+  inset: auto 0 calc(86px + env(safe-area-inset-bottom)) 0;
+  display: flex;
+  justify-content: center;
+  padding-inline: 14px;
+  pointer-events: none;
+}
+.holder[data-place='stage'] {
+  inset: auto auto 24px 24px;
+}
+.message {
+  max-width: 46ch;
+  padding: 12px 18px;
+  border-radius: 6px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 18px;
+  font-weight: 500;
+  box-shadow: 0 6px 20px #0008;
+  animation: rise 180ms var(--ease-mechanical);
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+  }
+}

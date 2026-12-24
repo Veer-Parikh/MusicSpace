@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation'
+import { Landing } from '@/features/landing/Landing.tsx'
 
-export default function Page() {
-  redirect('/demo')
+export default function HomePage() {
+  return <Landing />
 }

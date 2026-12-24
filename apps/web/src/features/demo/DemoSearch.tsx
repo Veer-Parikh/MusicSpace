@@ -2,15 +2,10 @@
 
 import type { AddOutcome } from '@musicspace/contracts'
 import { useId, useState } from 'react'
+import { ADD_MESSAGES } from '../queue/outcomes.ts'
 import { SearchBox, SearchResult } from '../remote/SearchBox.tsx'
 import { sampleArt } from './art.ts'
 import { SAMPLES } from './samples.ts'
-
-const OUTCOMES: Record<AddOutcome, string> = {
-  added: 'Added to the queue.',
-  voted: 'Already in the queue, so you voted for it.',
-  'already-voted': 'Already in the queue, with your vote.',
-}
 
 /** Finds sample songs in the demo. Nothing is sent anywhere. */
 export function DemoSearch({ onAdd }: { onAdd(sampleId: string): AddOutcome }) {
@@ -30,7 +25,7 @@ export function DemoSearch({ onAdd }: { onAdd(sampleId: string): AddOutcome }) {
           thumbnailUrl={sampleArt(sample)}
           durationSeconds={sample.durationSeconds}
           onAdd={() => {
-            setMessage(OUTCOMES[onAdd(sample.id)])
+            setMessage(ADD_MESSAGES[onAdd(sample.id)])
             setQuery('')
           }}
         />

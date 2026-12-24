@@ -73,6 +73,7 @@
 }
 .controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 20px;
 }
@@ -157,9 +158,14 @@
 }
 @media (max-width: 1240px) {
   .stage {
+    min-height: 850px;
     gap: 26px 44px;
     padding-inline: 60px;
     grid-template-rows: auto minmax(0, 1fr) 150px 50px;
+  }
+  /* The video keeps its shape. Words get the height they need. */
+  .screen:has([data-grows]) {
+    aspect-ratio: auto;
   }
   .middle {
     flex-direction: column;
@@ -198,6 +204,7 @@
     width: 100%;
     min-width: 0;
   }
+
   .rack {
     display: none;
   }
@@ -212,4 +219,34 @@
 /* Without the join code above it, the panel starts a little lower so its trim stays in view. */
 .panel:first-child {
   margin-top: 16px;
+}
+
+@media (max-width: 639px) {
+  .join {
+    flex-wrap: wrap;
+  }
+  .welcome {
+    flex-direction: column;
+    padding-block: 24px;
+  }
+  .toolbar {
+    gap: 14px;
+    margin-left: auto;
+  }
+  .marquee {
+    gap: 8px;
+  }
+  .name {
+    flex: none;
+    max-width: 62%;
+  }
+  .now {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .control {
+    flex: 1;
+    min-height: 48px;
+  }
 }

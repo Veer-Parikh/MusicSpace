@@ -1,0 +1,55 @@
+/* A selection key: cream plastic that travels when pressed. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 2px 20px 0;
+  border-radius: var(--radius-key);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-weight: 600;
+  font-size: 18px;
+  text-align: center;
+  box-shadow: 0 4px 0 #a79f8a;
+  transition: transform 90ms, box-shadow 90ms;
+}
+.key:hover {
+  background: #fffdf6;
+}
+.key:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #a79f8a;
+}
+.key:disabled {
+  background: var(--color-steel);
+  box-shadow: 0 4px 0 #6d807f;
+}
+.key[data-tone='lamp'] {
+  background: var(--color-lamp);
+  box-shadow: 0 4px 0 #b07f34;
+}
+.key[data-tone='lamp']:hover {
+  background: #ffd08a;
+}
+.key[data-tone='red'] {
+  background: var(--color-red);
+  color: #fff;
+  box-shadow: 0 4px 0 #6f1218;
+}
+.key[data-tone='lamp']:active,
+.key[data-tone='red']:active {
+  box-shadow: 0 1px 0 #0006;
+}
+.quiet {
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--color-paper);
+  font-size: 17px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-steel);
+  text-underline-offset: 4px;
+}
+.quiet:hover {
+  text-decoration-color: currentColor;
+}

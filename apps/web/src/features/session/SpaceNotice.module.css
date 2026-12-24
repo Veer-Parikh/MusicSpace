@@ -1,0 +1,19 @@
+.notice {
+  margin-top: 16px;
+  padding: 12px 14px 14px;
+  border-left: 6px solid var(--color-lamp);
+  border-radius: 4px;
+  background: var(--color-enamel-deep);
+  font-size: 18px;
+  line-height: 1.35;
+}
+.notice strong {
+  display: block;
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}

@@ -33,7 +33,7 @@ export function TitleStrip({ entry, addedByName, hasVoted, onVote, onPlayNow, on
             {addedByName ?? 'a guest who has left'}
           </span>
           {onPlayNow && (
-            <button type="button" className={styles.quiet} onClick={onPlayNow} aria-label={`Play ${entry.title} now`}>
+            <button type="button" className={styles.quiet} onClick={onPlayNow} aria-label={`Play now: ${entry.title}`}>
               Play now
             </button>
           )}

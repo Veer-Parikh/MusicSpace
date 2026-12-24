@@ -1,0 +1,37 @@
+.sheet {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 20px 22px 24px;
+  overflow-y: auto;
+  border: 3px solid var(--color-chrome);
+  border-radius: 12px;
+  background: var(--color-enamel);
+  color: var(--color-paper);
+  box-shadow: 0 20px 60px #000a;
+}
+.sheet::backdrop {
+  background: #04100fcc;
+}
+.sheet[data-clear-of-video] {
+  box-shadow: none;
+}
+.sheet[data-clear-of-video]::backdrop {
+  background: transparent;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.head h2 {
+  font-size: 24px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .sheet {
+    margin-bottom: 12px;
+  }
+}
