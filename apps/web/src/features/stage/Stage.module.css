@@ -29,7 +29,7 @@
   gap: 24px;
 }
 .name {
-  overflow: hidden;
+  overflow-x: clip;
   padding: 0.12em 0.2em 0.12em 0;
   font-family: var(--font-badge);
   font-size: clamp(34px, 3.2vw, 60px);
@@ -37,6 +37,7 @@
   color: var(--color-paper);
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .fluting {
   flex: 1;

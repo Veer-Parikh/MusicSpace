@@ -14,7 +14,7 @@
   gap: 12px;
 }
 .name {
-  overflow: hidden;
+  overflow-x: clip;
   margin-right: auto;
   padding: 0.1em 0.15em 0.1em 0;
   font-family: var(--font-badge);
@@ -22,6 +22,7 @@
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .here {
   flex: none;
@@ -67,13 +68,14 @@
   font-size: 14px;
 }
 .channel {
-  overflow: hidden;
+  overflow-x: clip;
   margin-top: 3px;
   color: var(--color-chrome);
   font-family: var(--font-strip);
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .quiet {
   padding: 10px 4px;

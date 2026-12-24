@@ -41,9 +41,11 @@
 .title {
   display: -webkit-box;
   overflow: hidden;
+  /* Room for the marks above and below letters in scripts such as Devanagari. */
+  margin-block: calc(6px - 0.4em) -0.25em;
+  padding-block: 0.4em 0.25em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
-  margin-top: 6px;
   font-family: var(--font-strip);
   font-weight: 700;
   font-size: clamp(20px, 1.7vw, 32px);

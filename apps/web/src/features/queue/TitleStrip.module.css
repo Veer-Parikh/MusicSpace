@@ -59,9 +59,10 @@
   flex-grow: 0;
 }
 .channel > span {
-  overflow: hidden;
+  overflow-x: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .foot {
   display: flex;
@@ -72,10 +73,11 @@
   line-height: 1.2;
 }
 .addedBy {
-  overflow: hidden;
+  overflow-x: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
   margin-right: auto;
+  min-width: 0;
 }
 .quiet {
   flex: none;

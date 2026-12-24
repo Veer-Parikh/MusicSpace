@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 test('join controls and code errors fit the cabinet on phones and smaller laptops', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('musicspace.level', 'flat'))
@@ -66,4 +66,32 @@ test('going to the drawing and back brings the 3D scene back', async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(jukebox).toHaveAttribute('data-mode', 'light', { timeout: 30_000 })
   await expect(jukebox.locator('canvas')).toBeVisible()
+})
+
+test('names in Hindi and Tamil keep the marks above and below their letters', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('musicspace.level', 'flat'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  /** Whether letting the words spill out of their box shows anything that was cut off. */
+  const isCut = async (label: Locator): Promise<boolean> => {
+    const { x, y, width, height } = (await label.boundingBox())!
+    const clip = { x, y: Math.max(0, y - 15), width, height: height + 30 }
+    const shown = await page.screenshot({ clip })
+    await label.evaluate((element) => (element.style.overflow = 'visible'))
+    const whole = await page.screenshot({ clip })
+    await label.evaluate((element) => (element.style.overflow = ''))
+    return !shown.equals(whole)
+  }
+  for (const [path, width, height] of [['/demo?guests=off', 1440, 900], ['/demo/remote', 390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(path)
+    const strip = page.getByRole('list', { name: 'Up next' }).getByRole('listitem').first()
+    const nowPlaying = page.getByRole('region', { name: 'Now playing' }).getByRole('heading')
+    for (const label of [page.getByRole('heading', { level: 1 }), nowPlaying, strip.locator('p span[dir=auto]')]) {
+      for (const words of ['र्ऐं गूँ', 'நிலா கூ']) {
+        await label.evaluate((element, text) => (element.textContent = text), words)
+        // The page may still be loading its fonts the first time.
+        await expect.poll(() => isCut(label), { message: `${words} at ${width}px` }).toBe(false)
+      }
+    }
+  }
 })
