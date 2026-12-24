@@ -53,9 +53,11 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-0}
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
       YOUTUBE_MODE: ${YOUTUBE_MODE:-live}
+      SEARCHES_PER_SPACE: ${SEARCHES_PER_SPACE:-30}
+      SEARCHES_PER_PERSON: ${SEARCHES_PER_PERSON:-5}
       SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
       MAIL_FROM: ${MAIL_FROM:-MusicSpace <no-reply@localhost>}
-    ports: ['4000:4000']
+    ports: ['${PUBLISH_ON:-0.0.0.0}:4000:4000']
     restart: unless-stopped
 
   web:
@@ -71,7 +73,7 @@ services:
     image: musicspace-web
     depends_on:
       server: { condition: service_healthy }
-    ports: ['3000:3000']
+    ports: ['${PUBLISH_ON:-0.0.0.0}:3000:3000']
     restart: unless-stopped
 
 volumes:

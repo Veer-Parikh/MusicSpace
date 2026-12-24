@@ -15,9 +15,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The first start creates `apps/server/.env`. The demo at `/demo` works without an account or the server.
+Open [MusicSpace](http://localhost:3000). The first start creates `apps/server/.env` with a random session secret and applies the database migrations.
 
-Songs play through YouTube. Without a key you can add them by pasting links. To turn on search, create a key for the **YouTube Data API v3** in Google Cloud and set `YOUTUBE_API_KEY` in `apps/server/.env`.
+### Try the jukebox
+
+The [demo stage](http://localhost:3000/demo) and [demo remote](http://localhost:3000/demo/remote) run independently with fictional songs and no sound. Vote on the cards to move records in the rack, then press **Skip** to watch the next record drop. On phones the stage uses a drawing and leaves the 3D code out of the download.
+
+For a shared queue, choose **Start a space**, register, and create a space. On the room screen press **Play music here**. Guests can scan the QR code or type the six-character code on the home page. They only need a display name. A guest outside the room can choose **Listen on this device** to follow along.
+
+Songs play through YouTube. Without a key you can add them by pasting links. This fallback uses oEmbed, which doesn't provide duration or live status. Set `YOUTUBE_API_KEY` in `apps/server/.env` with a server-side key for the **YouTube Data API v3** to enable search and check those limits before a song enters the queue.
 
 ### Try it with phones on your Wi-Fi
 
@@ -36,7 +42,7 @@ cp .env.example .env   # then set AUTH_SECRET
 docker compose up --build
 ```
 
-Password reset emails are caught at http://localhost:8025 until you set `SMTP_URL`.
+In Docker, password reset emails go to [Mailpit](http://localhost:8025) until you set `SMTP_URL`. Keep this mailbox local. For a public deployment, replace the default database password before starting the database for the first time, and set `PUBLISH_ON=127.0.0.1` when a reverse proxy runs on the same machine.
 
 ## How it fits together
 
@@ -60,6 +66,7 @@ The full design, with the reasons behind it, is in [docs/superpowers/specs](docs
 
 ```bash
 docker compose up -d --wait db-test   # a throwaway database in memory
+npm run db:generate -w apps/server    # on a fresh install
 npm run typecheck
 npm run lint
 npm test                              # rules, scene, components and server
@@ -68,14 +75,17 @@ npm run e2e                           # a host and guests in real browsers, plus
 npm run measure:stage                 # frame rate on this computer, with `npm run dev` running
 ```
 
-Browser tests use made-up songs and a player that only keeps time, so they never contact YouTube.
+Browser tests use made-up songs and a player that only keeps time, so they never contact YouTube. They create an isolated `musicspace_e2e` database on the test instance and build the web app with the test player. Run `npm run build` afterwards to produce a release build with the normal player.
 
 ## Put it online
+
+Use the [release checklist](docs/release-checklist.md) to verify the configuration, then try a full session with a laptop and three phones.
 
 - **Two addresses on one domain**, such as `example.com` for the web app and `api.example.com` for the server, both over HTTPS. Set `COOKIE_DOMAIN=example.com` so the login works on both.
 - **One server, not several.** It keeps each space's clock in memory. After a restart, spaces carry on from the database.
 - **Build-time settings.** Everything that starts with `NEXT_PUBLIC_` is built into the web app, so set it before building. See `apps/web/.env.example`.
-- **Behind a proxy**, set `TRUST_PROXY` to how many there are, so limits count real visitors.
+- **Behind a proxy**, set `TRUST_PROXY` to the number of trusted hops and limit direct access to the server port. Only the proxy should be able to forward a client address.
+- **Password reset** needs a working `SMTP_URL` and `MAIL_FROM` in production. During local development without SMTP, reset links appear in the server terminal.
 - **Before you share it**, fill in who runs it (`NEXT_PUBLIC_OPERATOR_NAME`, `_CONTACT`, `_COUNTRY`). The terms and privacy pages show it, and mark what is missing.
 - **YouTube's free quota** covers about 100 searches a day for the whole site. The server keeps results and shares them, and you can ask Google for more.
 
