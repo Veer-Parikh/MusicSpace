@@ -67,6 +67,11 @@ export class Room {
     return best
   }
 
+  /** A screen makes a new player whenever it starts or reloads, and that one has to begin the song again. */
+  expectNewPlayer(screenId: string): void {
+    if (this.begunOn === screenId) this.begunOn = null
+  }
+
   /** The host has stepped in, so forget earlier trouble and try again at once. */
   forgive(): void {
     this.hasSetupFault = false

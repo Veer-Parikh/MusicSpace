@@ -97,6 +97,7 @@ export class PlaybackService implements ChangeListener {
       room.speakers.set(socketId, { id: socketId, screenId, memberId: member.id, isHost, kind, since: this.#now(), heardAt: this.#now(), isVisible })
       room.failures = 0
       room.retryAt = null
+      room.expectNewPlayer(screenId)
       await change.checkAge()
     })
     this.#publish(space.id)
@@ -287,7 +288,9 @@ export class PlaybackService implements ChangeListener {
       room.progressAt = now
       if (!room.hasReloaded) {
         room.hasReloaded = true
+        room.expectNewPlayer(room.lead.screenId)
         this.#live.reloadSpeaker(room.lead.id)
+        await this.#settleNow(spaceId)
         return
       }
       const { entryId } = room.known

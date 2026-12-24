@@ -43,3 +43,26 @@ test('opening a space without joining asks for a name first', async ({ browser, 
   await page.getByRole('button', { name: 'Agree and join' }).click()
   await expect(page.getByTestId('remote')).toBeVisible()
 })
+
+test('pressing the button again while the next page loads does not start a second space', async ({ browser }) => {
+  const { page } = await startSpace(browser, 'First')
+  await page.goto('/spaces')
+  await page.getByLabel('Name a new space').fill('Second')
+  let created = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/spaces')) created += 1
+  })
+  // Hold the next page back, as a slow connection would.
+  await page.route(/\/s\/\w{6}/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  const answered = page.waitForResponse((response) => response.url().endsWith('/api/spaces') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Start a space' }).click()
+  await answered
+  await page.waitForTimeout(300)
+  const button = page.getByRole('button', { name: /Start a space|Starting it/ })
+  if (await button.isVisible()) await expect(button).toBeDisabled()
+  await page.waitForURL(/\/s\/\w{6}/)
+  expect(created).toBe(1)
+})
