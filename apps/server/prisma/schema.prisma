@@ -1,0 +1,202 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Login library (Better Auth). Its field names are fixed. ──────────────────
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  /// Guests are users without an email of their own.
+  isAnonymous   Boolean?  @default(false)
+  sessions      Session[]
+  accounts      Account[]
+  spaces        Space[]
+  members       Member[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+// ── Spaces ───────────────────────────────────────────────────────────────────
+
+enum PlaybackState {
+  idle
+  playing
+  paused
+  interrupted
+}
+
+enum EntryStatus {
+  waiting
+  playing
+  played
+  skipped
+  unplayable
+}
+
+model Space {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  code            String        @unique @db.Char(6)
+  name            String        @db.VarChar(60)
+  hostId          String
+  host            User          @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  /// Rises by one with every change, so devices can tell when they missed one.
+  revision        Int           @default(0)
+  currentEntryId  String?       @unique @db.Uuid
+  currentEntry    Entry?        @relation("current", fields: [currentEntryId], references: [id], onDelete: SetNull)
+  playback        PlaybackState @default(idle)
+  positionSeconds Float         @default(0)
+  positionAt      DateTime      @default(now())
+  /// False once a room speaker has played, until the queue is cleared or the host carries on without it.
+  isFullyRemote   Boolean       @default(true)
+  /// The queue is left over from an earlier day and the host hasn't said to keep it yet.
+  isOldQueue      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  lastActiveAt    DateTime      @default(now())
+  members         Member[]
+  entries         Entry[]       @relation("queue")
+
+  @@index([hostId])
+}
+
+model Member {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  spaceId    String    @db.Uuid
+  space      Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @db.VarChar(60)
+  colour     String    @db.Char(7)
+  joinedAt   DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  leftAt     DateTime?
+  /// Set when the host removes someone. It also stops that browser joining again.
+  removedAt  DateTime?
+  entries    Entry[]
+  votes      Vote[]
+
+  @@unique([spaceId, userId])
+  @@index([userId])
+}
+
+model Entry {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  spaceId         String      @db.Uuid
+  space           Space       @relation("queue", fields: [spaceId], references: [id], onDelete: Cascade)
+  videoId         String      @db.VarChar(11)
+  title           String
+  channel         String
+  thumbnailUrl    String
+  durationSeconds Int?
+  firstColour     String      @db.Char(7)
+  secondColour    String      @db.Char(7)
+  addedById       String?     @db.Uuid
+  addedBy         Member?     @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  status          EntryStatus @default(waiting)
+  addedAt         DateTime    @default(now())
+  finishedAt      DateTime?
+  /// When the title and thumbnail were last read from YouTube. They may be kept for 30 days.
+  detailsFetchedAt DateTime   @default(now())
+  votes           Vote[]
+  currentIn       Space?      @relation("current")
+
+  @@index([spaceId, status])
+  @@index([addedById])
+  @@index([detailsFetchedAt])
+}
+
+model Vote {
+  entryId  String   @db.Uuid
+  entry    Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  memberId String   @db.Uuid
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  votedAt  DateTime @default(now())
+
+  @@id([entryId, memberId])
+  @@index([memberId])
+}
+
+// ── YouTube ──────────────────────────────────────────────────────────────────
+
+model SearchCache {
+  query     String   @id
+  results   Json
+  fetchedAt DateTime @default(now())
+
+  @@index([fetchedAt])
+}
+
+/// One row for each search that used some of the daily allowance.
+model SearchUse {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  spaceId    String   @db.Uuid
+  userId     String
+  searchedAt DateTime @default(now())
+
+  @@index([spaceId, searchedAt])
+  @@index([userId, searchedAt])
+  @@index([searchedAt])
+}

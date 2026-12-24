@@ -143,6 +143,11 @@ export class Mechanism {
     return moving
   }
 
+  get #now(): MechanismInput {
+    if (!this.#input) throw new Error('Call update() before anything else')
+    return this.#input
+  }
+
   /** Songs in the rack, including the one the carriage is on its way to collect. */
   #order(): Song[] {
     const { queue = [], current = null } = this.#input ?? {}
@@ -197,7 +202,7 @@ export class Mechanism {
   }
 
   #stepSwap(dt: number): boolean {
-    const { layout } = this.#input!
+    const { layout } = this.#now
     const swap = this.#swap
     let target = layout.turntableX
     if (swap) {
@@ -235,7 +240,7 @@ export class Mechanism {
 
   /** Moves a held record with the carriage, turning it on the way between the turntable and `far`. */
   #carry(body: Body, far: number, farTurn: number): void {
-    const { layout } = this.#input!
+    const { layout } = this.#now
     const share = clamp01((this.#carriage.position - layout.turntableX) / (far - layout.turntableX))
     body.x = still(this.#carriage.position)
     body.turn = still(farTurn * share)
@@ -244,7 +249,7 @@ export class Mechanism {
   }
 
   #stepTurntable(dt: number, isPlaying: boolean): boolean {
-    const { layout } = this.#input!
+    const { layout } = this.#now
     const body = this.#seated ? this.#bodies.get(this.#seated) : undefined
     const target = isPlaying && body ? TURN_SPEED : 0
     this.#speed += (target - this.#speed) * (1 - Math.exp(-dt * 4))
@@ -261,7 +266,7 @@ export class Mechanism {
   }
 
   #stepInRack(body: Body, index: number, dt: number): boolean {
-    const rest = restPose(index, this.#input!.layout)
+    const rest = restPose(index, this.#now.layout)
     body.x = stepSpring(body.x, rest.x, dt)
     body.turn = stepSpring(body.turn, rest.turn, dt)
     body.lift = stepSpring(body.lift, 0, dt)
@@ -274,7 +279,7 @@ export class Mechanism {
 
   /** Puts every part where it belongs, at once. */
   #settle(): void {
-    const { layout, current } = this.#input!
+    const { layout, current } = this.#now
     this.#swap = null
     this.#seated = current?.id ?? null
     this.#carriage = still(layout.turntableX)
@@ -296,7 +301,7 @@ export class Mechanism {
   }
 
   #publish(): void {
-    const { layout } = this.#input!
+    const { layout } = this.#now
     const slot = slotWidth(layout.slots)
     const travel = new Map(this.#order().map((song, index) => [song.id, restPose(index, layout).x]))
     this.carriageX = this.#carriage.position

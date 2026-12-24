@@ -1,0 +1,107 @@
+import { chooseLead, positionAt, type PlaybackClock, type PlaybackState, type Speaker, type Trouble } from '@musicspace/contracts'
+import type { Space } from '../../generated/prisma/client.ts'
+
+export interface LiveSpeaker extends Speaker {
+  isVisible: boolean
+}
+
+interface KnownPosition {
+  entryId: string | null
+  state: PlaybackState
+  positionSeconds: number
+  at: number
+  isStalled: boolean
+}
+
+export const GRACE_MS = 10_000
+export const FAILURES_BEFORE_SLOWING = 3
+
+/** The speakers in one space and where its song is. Kept in memory while anyone is a speaker. */
+export class Room {
+  readonly speakers = new Map<string, LiveSpeaker>()
+  lead: LiveSpeaker | null = null
+  /** The lead dropped out a moment ago and may be back. */
+  grace: { memberId: string; until: number } | null = null
+  known: KnownPosition
+  /** When the song last moved forward. */
+  progressAt: number
+  hasReloaded = false
+  failures = 0
+  /** After several failures in a row: when to try the next song. */
+  retryAt: number | null = null
+  hasSetupFault = false
+  savedAt = 0
+  isFullyRemote: boolean
+  isOldQueue: boolean
+
+  constructor(space: Space, now: number) {
+    this.known = fromRow(space)
+    this.isFullyRemote = space.isFullyRemote
+    this.isOldQueue = space.isOldQueue
+    this.progressAt = now
+  }
+
+  positionNow(now: number): number {
+    return positionAt(this.known, now)
+  }
+
+  /** The speaker to follow now. While the last lead may come back, only that person or a room speaker will do. */
+  pickLead(isFullyRemote: boolean, now: number): LiveSpeaker | null {
+    const best = chooseLead([...this.speakers.values()], isFullyRemote)
+    if (this.grace && now < this.grace.until) {
+      const { memberId } = this.grace
+      const returned = best?.kind === 'room' ? best : [...this.speakers.values()].find((s) => s.memberId === memberId && (s.kind === 'room' || isFullyRemote))
+      if (!returned) return null
+      this.grace = null
+      return returned
+    }
+    this.grace = null
+    return best
+  }
+
+  freeze(now: number): void {
+    this.known = { ...this.known, positionSeconds: this.positionNow(now), at: now, isStalled: true }
+  }
+
+  /** Takes over what was just saved. A song or state that changed starts from the saved position. */
+  follow(space: Space, now: number): void {
+    this.isFullyRemote = space.isFullyRemote
+    this.isOldQueue = space.isOldQueue
+    if (this.known.entryId === space.currentEntryId && this.known.state === space.playback) return
+    if (this.known.entryId !== space.currentEntryId) this.hasReloaded = false
+    this.known = fromRow(space)
+    this.progressAt = now
+  }
+
+  clock(now: number): PlaybackClock {
+    const { entryId, state, isStalled } = this.known
+    return {
+      entryId,
+      state,
+      positionSeconds: this.positionNow(now),
+      isStalled,
+      lead: this.lead && { memberId: this.lead.memberId, kind: this.lead.kind },
+      isFullyRemote: this.isFullyRemote,
+      trouble: this.#trouble(),
+    }
+  }
+
+  #trouble(): Trouble | null {
+    if (this.isOldQueue) return 'old-queue'
+    if (this.hasSetupFault) return 'player-setup'
+    if (this.failures >= FAILURES_BEFORE_SLOWING) return 'songs-failing'
+    if (this.known.state === 'interrupted' && this.lead && !this.lead.isVisible) return 'stage-hidden'
+    if (this.known.state === 'interrupted' && !this.lead && !this.isFullyRemote) return 'room-lost'
+    return null
+  }
+}
+
+function fromRow(space: Space): KnownPosition {
+  return {
+    entryId: space.currentEntryId,
+    state: space.playback,
+    positionSeconds: space.positionSeconds,
+    at: space.positionAt.getTime(),
+    isStalled: false,
+  }
+}
