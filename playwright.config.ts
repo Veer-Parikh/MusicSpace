@@ -14,7 +14,8 @@ export default defineConfig({
   timeout: process.env.CI ? 120_000 : 45_000,
   expect: { timeout: process.env.CI ? 20_000 : 10_000 },
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  // Each party can open three isolated contexts, in addition to a WebGL stage.
+  workers: 2,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   // Times are only fair when nothing else is running, so they are measured last.

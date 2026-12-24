@@ -180,3 +180,12 @@ test('with reduced motion everything is in place on the next frame and nothing s
   expect(mechanism.records.get('a')!.spin).toBe(0)
   expect(mechanism.carriageX).toBe(carriageX)
 })
+
+test('after a hidden hour with music on, the turntable still turns', () => {
+  const machine = new Mechanism()
+  machine.update({ layout: layoutWindow({ cx: 0, cy: 0, width: 12, height: 2.7 }), queue: [], current: { id: 'a', colours: ['#000000', '#ffffff'] }, isPlaying: true, reducedMotion: false })
+  expect(machine.step(3600)).toBe(true)
+  const before = machine.platterSpin
+  for (let i = 0; i < 60; i++) machine.step(1 / 60)
+  expect(machine.platterSpin).toBeGreaterThan(before)
+})

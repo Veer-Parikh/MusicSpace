@@ -73,10 +73,10 @@ export class SpacesRepository {
   }
 
   /** Everything a space shows: the queue, the current song and the latest finished ones. */
-  async listShownEntries(spaceId: string): Promise<EntryWithVotes[]> {
+  async listShownEntries(spaceId: string, tx: Transaction = this.#db): Promise<EntryWithVotes[]> {
     const [open, finished] = await Promise.all([
-      this.#db.entry.findMany({ where: { spaceId, status: { in: ['waiting', 'playing'] } }, include: withVotes, orderBy: { addedAt: 'asc' } }),
-      this.#db.entry.findMany({
+      tx.entry.findMany({ where: { spaceId, status: { in: ['waiting', 'playing'] } }, include: withVotes, orderBy: { addedAt: 'asc' } }),
+      tx.entry.findMany({
         where: { spaceId, status: { in: ['played', 'skipped', 'unplayable'] } },
         include: withVotes,
         orderBy: { finishedAt: 'desc' },

@@ -75,6 +75,7 @@ export function createDemoSpace({ seed = 7, queueLength = 12, name = 'Friday Nig
       addedAt: clock,
       status: 'waiting',
       voterIds,
+      finishedAt: null,
     }
   }
 
@@ -104,7 +105,7 @@ export function createDemoSpace({ seed = 7, queueLength = 12, name = 'Friday Nig
       update({
         entries: space.entries.map((entry) => {
           if (entry.id === entryId) return { ...entry, status: 'playing' }
-          return entry.id === space.currentEntryId ? { ...entry, status: endAs } : entry
+          return entry.id === space.currentEntryId ? { ...entry, status: endAs, finishedAt: ++clock } : entry
         }),
         currentEntryId: entryId ?? null,
         playback,

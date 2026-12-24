@@ -32,6 +32,8 @@ export function CodeBox() {
           setProblem('')
         }}
         aria-describedby={`${id}-problem`}
+        aria-invalid={Boolean(problem)}
+        placeholder="------"
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}

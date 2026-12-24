@@ -1,13 +1,16 @@
 import type { CreatePlayer, PlayableSong, PlayerState } from './player.ts'
 
 const LOADING_MS = 80
+/** Like YouTube's, its news arrives a moment after the fact. */
+const NEWS_MS = 40
 
 /** Plays nothing, but keeps time like a real player. For tests, and for trying the app without YouTube. */
 export const createFakePlayer: CreatePlayer = (container, events) => {
   let song: PlayableSong | null = null
   let base = 0
   let startedAt: number | null = null
-  const timers = new Set<ReturnType<typeof setTimeout>>()
+  let loading: ReturnType<typeof setTimeout> | undefined
+  const news = new Set<ReturnType<typeof setTimeout>>()
 
   const label = document.createElement('p')
   label.style.cssText = 'display:grid;place-items:center;height:100%;background:#0a0b0b;color:#c9ced1;font-size:18px'
@@ -19,8 +22,12 @@ export const createFakePlayer: CreatePlayer = (container, events) => {
     return Math.min(played, song?.durationSeconds ?? Number.POSITIVE_INFINITY)
   }
   const setState = (state: PlayerState) => {
-    label.dataset.state = state
-    events.onState(state)
+    const timer = setTimeout(() => {
+      news.delete(timer)
+      label.dataset.state = state
+      events.onState(state)
+    }, NEWS_MS)
+    news.add(timer)
   }
   const show = () => {
     label.textContent = song ? `Test player · ${song.videoId} · ${Math.floor(position())}` : 'Test player'
@@ -45,18 +52,14 @@ export const createFakePlayer: CreatePlayer = (container, events) => {
       base = fromSeconds
       startedAt = null
       setState('loading')
-      const timer = setTimeout(() => {
-        timers.delete(timer)
-        start()
-      }, LOADING_MS)
-      timers.add(timer)
+      clearTimeout(loading)
+      loading = setTimeout(start, LOADING_MS)
     },
     play() {
       if (startedAt === null) start()
     },
     pause() {
-      timers.forEach(clearTimeout)
-      timers.clear()
+      clearTimeout(loading)
       base = position()
       startedAt = null
       setState('paused')
@@ -68,7 +71,8 @@ export const createFakePlayer: CreatePlayer = (container, events) => {
     position,
     destroy() {
       clearInterval(watch)
-      timers.forEach(clearTimeout)
+      clearTimeout(loading)
+      news.forEach(clearTimeout)
       container.replaceChildren()
     },
   }

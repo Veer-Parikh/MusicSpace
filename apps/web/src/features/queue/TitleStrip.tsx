@@ -12,6 +12,9 @@ export interface TitleStripProps {
   size: 'stage' | 'remote'
 }
 
+/** Longer titles get smaller type, because they are always shown whole. */
+export const isLongTitle = (title: string): boolean => title.length > 44
+
 /** One song, laid out like the typed card behind a jukebox's selection buttons. */
 export function TitleStrip({ entry, addedByName, hasVoted, onVote, onPlayNow, onRemove, size }: TitleStripProps) {
   const votes = entry.voterIds.length
@@ -21,7 +24,7 @@ export function TitleStrip({ entry, addedByName, hasVoted, onVote, onPlayNow, on
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className={styles.art} src={entry.thumbnailUrl} alt="" loading="lazy" decoding="async" />
       <div className={styles.card}>
-        <h3 className={styles.title} data-testid="strip-title" title={entry.title} dir="auto">
+        <h3 className={styles.title} data-testid="strip-title" data-long={isLongTitle(entry.title)} dir="auto">
           {entry.title}
         </h3>
         <p className={styles.channel}>

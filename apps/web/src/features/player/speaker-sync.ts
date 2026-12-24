@@ -1,4 +1,4 @@
-import { FOLLOW_TOLERANCE_SECONDS, positionAt, type PlaybackClock, type SpeakerReport } from '@musicspace/contracts'
+import { FOLLOW_TOLERANCE_SECONDS, positionAt, SETUP_FAULT_CODE, type PlaybackClock, type SpeakerReport } from '@musicspace/contracts'
 import type { PlayableSong, Player, PlayerState } from './player.ts'
 
 export interface SyncInput {
@@ -10,6 +10,8 @@ export interface SyncInput {
   isLead: boolean
   /** More than half of the player can be seen. YouTube only allows a video to start then. */
   isVisible: boolean
+  /** This person may start the space's music again. */
+  canResume: boolean
 }
 
 /** Something the person at this device should know. */
@@ -20,11 +22,15 @@ interface Outputs {
   ended(entryId: string): void
   failed(entryId: string, code: number): void
   note(note: SpeakerNote | null): void
+  /** Someone pressed play in the video itself while the space was paused. */
+  resume(): void
 }
 
 /** Jumping makes a player load for a moment. Give it time before judging it again. */
 const SETTLE_MS = 3000
 const MOVED_SECONDS = 0.2
+/** A player says it has paused a moment after it was asked to. Later than this, a person did it. */
+const OWN_PAUSE_MS = 2000
 
 /** Keeps one player in step with the space: it leads by reporting, or follows by correcting itself. */
 export class SpeakerSync {
@@ -37,6 +43,8 @@ export class SpeakerSync {
   #settledAt = 0
   /** Someone pressed pause in the video itself. Leave it alone until they press play. */
   #isHeldHere = false
+  /** When this class last asked for a pause that the player hasn't confirmed yet. */
+  #pauseAskedAt = Number.NEGATIVE_INFINITY
   #hasFailed = false
   #reportedPosition = 0
 
@@ -47,7 +55,9 @@ export class SpeakerSync {
   }
 
   update(input: SyncInput): void {
-    if (input.isVisible && !this.#input?.isVisible) this.#isHeldHere = false
+    const previous = this.#input
+    const hasResumed = input.clock.state === 'playing' && previous?.clock.state !== 'playing'
+    if (hasResumed || (input.isVisible && !previous?.isVisible)) this.#isHeldHere = false
     this.#input = input
     this.#apply()
   }
@@ -72,9 +82,13 @@ export class SpeakerSync {
     else this.#report(this.#state === 'playing' && hasMoved ? 'playing' : 'stalled')
   }
 
-  reload(): void {
-    this.#loadedEntryId = null
-    this.#apply()
+  /** Failure to initialize the player says nothing about the song. Keep it in place. */
+  handleUnavailable(): void {
+    const input = this.#input
+    if (!input) return
+    this.#hasFailed = true
+    this.#out.note('no-player')
+    if (input.isLead && input.song) this.#out.failed(input.song.entryId, SETUP_FAULT_CODE)
   }
 
   destroy(): void {
@@ -83,12 +97,14 @@ export class SpeakerSync {
   }
 
   handleState(state: PlayerState): void {
+    if (!this.#input) return
     this.#state = state
     if (state === 'playing') {
       this.#isHeldHere = false
       this.#out.note(null)
+      if (!this.#shouldPlay()) this.#handleUnexpectedPlay()
     }
-    if (state === 'paused' && this.#shouldPlay()) this.#isHeldHere = true
+    if (state === 'paused') this.#handlePause()
     if (this.#input?.isLead && (state === 'playing' || state === 'ended')) {
       this.#reportedPosition = Number.NEGATIVE_INFINITY
       this.tick()
@@ -104,6 +120,30 @@ export class SpeakerSync {
     else this.#out.note('cannot-play')
   }
 
+  #handlePause(): void {
+    const isOwn = this.#isOwnPause()
+    this.#pauseAskedAt = Number.NEGATIVE_INFINITY
+    if (!this.#shouldPlay()) return
+    // The space carried on before our own pause came through, so undo it. A person's pause stays.
+    if (isOwn) this.#apply()
+    else this.#isHeldHere = true
+  }
+
+  #handleUnexpectedPlay(): void {
+    const input = this.#input
+    if (input?.clock.state === 'paused' && input.canResume && !this.#isOwnPause()) this.#out.resume()
+    else this.#pause()
+  }
+
+  #isOwnPause(): boolean {
+    return this.#now() - this.#pauseAskedAt < OWN_PAUSE_MS
+  }
+
+  #pause(): void {
+    this.#pauseAskedAt = this.#now()
+    this.#player.pause()
+  }
+
   #shouldPlay(): boolean {
     const input = this.#input
     return input !== null && input.clock.state === 'playing' && (input.isLead || !input.clock.isStalled)
@@ -114,7 +154,7 @@ export class SpeakerSync {
     if (!input) return
     const isCurrent = input.song !== null && input.song.entryId === input.clock.entryId
     if (!isCurrent || !this.#shouldPlay()) {
-      if (this.#state === 'playing' || this.#state === 'loading') this.#player.pause()
+      if (this.#state === 'playing' || this.#state === 'loading') this.#pause()
       // A song that never got going has no place to carry on from, so load it afresh next time.
       if (this.#state === 'loading') this.#loadedEntryId = null
       return

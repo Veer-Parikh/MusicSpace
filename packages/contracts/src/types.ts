@@ -24,6 +24,8 @@ export interface Entry {
   addedAt: number
   status: EntryStatus
   voterIds: readonly string[]
+  /** When it finished playing, was skipped or failed. */
+  finishedAt: number | null
 }
 
 /**

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { RecordSleeve } from './RecordSleeve.tsx'
 import styles from './Page.module.css'
 
 interface PageProps {
@@ -20,6 +21,7 @@ export function Page({ title, width = 'wide', aside, children }: PageProps) {
         {aside}
       </header>
       <main className={styles.main} data-width={width}>
+        {width === 'narrow' && <RecordSleeve />}
         {title && <h1>{title}</h1>}
         {children}
       </main>

@@ -41,18 +41,24 @@ const STATES: Record<number, PlayerState> = { [-1]: 'loading', 0: 'ended', 1: 'p
 let api: Promise<YouTubeApi> | null = null
 
 function loadApi(): Promise<YouTubeApi> {
+  if (window.YT?.Player) return Promise.resolve(window.YT)
   api ??= new Promise<YouTubeApi>((resolve, reject) => {
+    const script = document.createElement('script')
     const fail = () => {
+      clearTimeout(timer)
+      script.remove()
+      script.onerror = null
+      window.onYouTubeIframeAPIReady = undefined
       api = null
       reject(new Error('The YouTube player could not be loaded'))
     }
     const timer = setTimeout(fail, LOAD_TIMEOUT_MS)
     window.onYouTubeIframeAPIReady = () => {
       clearTimeout(timer)
-      if (window.YT) resolve(window.YT)
+      script.onerror = null
+      if (window.YT?.Player) resolve(window.YT)
       else fail()
     }
-    const script = document.createElement('script')
     script.src = SCRIPT_URL
     script.onerror = fail
     document.head.append(script)
@@ -71,9 +77,25 @@ export const createYouTubePlayer: CreatePlayer = (container, events) => {
     else onReady = work
   }
 
-  loadApi().then(
-    (YT) => {
-      if (isDestroyed) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let attempt = 0
+  const initialize = async () => {
+    const id = ++attempt
+    const active = () => !isDestroyed && attempt === id
+    const retry = () => {
+      if (!active()) return
+      clearTimeout(timer)
+      ++attempt // ignore delayed events from this instance
+      player?.destroy()
+      player = null
+      container.replaceChildren()
+      if (id === 1) timer = setTimeout(() => void initialize(), 1000)
+      else events.onUnavailable()
+    }
+    try {
+      const YT = await loadApi()
+      if (!active()) return
+      timer = setTimeout(retry, LOAD_TIMEOUT_MS)
       // YouTube replaces the element it is given, so give it one React doesn't know about.
       const target = document.createElement('div')
       container.replaceChildren(target)
@@ -84,22 +106,25 @@ export const createYouTubePlayer: CreatePlayer = (container, events) => {
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin },
         events: {
           onReady: () => {
+            if (!active()) return
+            clearTimeout(timer)
             isReady = true
             onReady?.()
+            onReady = null
           },
           onStateChange: ({ data }) => {
             const state = STATES[data]
-            if (state) events.onState(state)
+            if (active() && state) events.onState(state)
           },
-          onError: ({ data }) => events.onError(data),
-          onAutoplayBlocked: () => events.onBlocked(),
+          onError: ({ data }) => active() && events.onError(data),
+          onAutoplayBlocked: () => active() && events.onBlocked(),
         },
       })
-    },
-    () => {
-      if (!isDestroyed) events.onUnavailable()
-    },
-  )
+    } catch {
+      retry()
+    }
+  }
+  void initialize()
 
   return {
     load: ({ videoId }, startSeconds) => whenReady(() => player?.loadVideoById({ videoId, startSeconds })),
@@ -116,6 +141,7 @@ export const createYouTubePlayer: CreatePlayer = (container, events) => {
     position: () => (isReady ? (player?.getCurrentTime() ?? 0) : 0),
     destroy() {
       isDestroyed = true
+      clearTimeout(timer)
       player?.destroy()
       container.replaceChildren()
     },

@@ -16,16 +16,17 @@ const entry = (overrides: Partial<Entry>): Entry => ({
   addedAt: 0,
   status: 'waiting',
   voterIds: [],
+  finishedAt: null,
   ...overrides,
 })
 const noop = () => undefined
 
-test('shows the title exactly as given, with the full text available when clipped', () => {
+test('shows the title exactly as given, in smaller type when it is long', () => {
   const title = `  (Official Video) तेरे बिना 🎧 — ${'very long '.repeat(12)}`
   render(<TitleStrip entry={entry({ title })} addedByName="Asha" hasVoted={false} onVote={noop} size="stage" />)
   const node = screen.getByTestId('strip-title')
   expect(node.textContent).toBe(title)
-  expect(node).toHaveAttribute('title', title)
+  expect(node).toHaveAttribute('data-long', 'true')
 })
 
 test('the vote button says what it does and its state', async () => {

@@ -67,7 +67,7 @@ export function Stage({ state, viewerId, actions, host, level, joinUrl, screen, 
             ))}
           </div>
         </div>
-        <div className={styles.now}>
+        <div className={styles.now} data-stage-layout>
           <NowPlaying state={state} />
           {notice}
           {(start || (host && current)) && (

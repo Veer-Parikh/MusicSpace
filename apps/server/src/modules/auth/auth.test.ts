@@ -76,9 +76,15 @@ test('a host who joined their own space as a guest is not in it twice after sign
   const { body: added } = await guest.add(code, 'fakesong002')
   await guest.vote(code, added.entryId)
   await host.vote(code, added.entryId)
+  const stage = await host.open(code)
+  expect(stage.entry('Second Side').voterIds).toHaveLength(2)
 
   await guest.send('POST', '/api/auth/sign-in/email', { email: 'twice@example.test', password: 'correct-horse' })
 
+  await vi.waitFor(() => expect(stage.entry('Second Side').voterIds).toEqual([stage.snapshot.viewerId]))
+  expect(stage.entry('Second Side').addedBy).toBe(stage.snapshot.viewerId)
+  expect(stage.snapshot.space.members.map((member) => member.id)).toEqual([stage.snapshot.viewerId])
+  expect(stage.missedPatches).toBe(0)
   const tab = await guest.open(code)
   expect(tab.snapshot.isHost).toBe(true)
   expect(tab.entry('Second Side').addedBy).toBe(tab.snapshot.viewerId)

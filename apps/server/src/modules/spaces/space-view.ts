@@ -19,6 +19,7 @@ export function toEntryView(entry: EntryWithVotes): EntryView {
     addedAt: entry.addedAt.getTime(),
     status: entry.status,
     voterIds: entry.votes.map((vote) => vote.memberId),
+    finishedAt: entry.finishedAt?.getTime() ?? null,
   }
 }
 

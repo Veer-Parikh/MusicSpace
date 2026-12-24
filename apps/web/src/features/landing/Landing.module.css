@@ -3,9 +3,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(14px, 3cqw, 30px);
+  gap: clamp(12px, 2.6cqw, 26px);
   min-height: 100%;
-  padding: clamp(20px, 5cqw, 56px);
+  padding: clamp(18px, 4.5cqw, 48px);
   background: var(--color-enamel-deep);
 }
 .pitch h2 {
@@ -20,18 +20,39 @@
   line-height: 1.35;
 }
 .ways {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 18px 40px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 5cqw, 44px);
+  max-width: 490px;
+}
+.ways > a {
+  margin-top: 33px;
+}
+@container (max-width: 455px) {
+  .ways {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .ways > a {
+    margin-top: 0;
+  }
 }
 .demo {
-  padding: 4px 12px;
-  border: 1px solid var(--color-steel);
-  border-radius: 3px;
-  color: var(--color-chrome);
-  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-paper);
+  font-size: 17px;
   white-space: nowrap;
+}
+.demo::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--color-lamp);
+  border-radius: 50%;
+  box-shadow: inset 1px 1px 1px #fff9, 0 0 0 2px var(--color-enamel-deep);
 }
 .signIn {
   display: inline-flex;
@@ -132,8 +153,11 @@
     border-left: 0;
   }
 }
-@media (max-width: 639px) {
-  .long {
+@media (max-width: 359px) {
+  .demo {
+    font-size: 15px;
+  }
+  .demo::before {
     display: none;
   }
 }

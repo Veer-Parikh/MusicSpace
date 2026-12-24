@@ -25,4 +25,15 @@ export const authApi = {
 }
 
 /** Where to go after signing in. Only pages of this site, so a link can't send anyone elsewhere. */
-export const safeNext = (next: string | null): string => (next && /^\/(?![/\\])/.test(next) ? next : '/spaces')
+export function safeNext(next: string | null): string {
+  const home = '/spaces'
+  if (!next?.startsWith('/')) return home
+  try {
+    // Read it the way a browser will, which ignores tabs and treats \\ as /.
+    const here = 'https://here.invalid'
+    const { origin, pathname, search, hash } = new URL(next, here)
+    return origin === here && !pathname.startsWith('//') ? pathname + search + hash : home
+  } catch {
+    return home
+  }
+}

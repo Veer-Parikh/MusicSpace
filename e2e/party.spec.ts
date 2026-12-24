@@ -116,3 +116,31 @@ test('a phone that loses its connection catches up by itself', async ({ browser 
   await expect(queueOf(asha)).toHaveText(['Needle Drop'], { timeout: 15_000 })
   await expect(asha.getByText('Reconnecting')).toBeHidden()
 })
+
+test('a song added while the big screen is hidden plays once it is seen again', async ({ browser }) => {
+  const { page: stage, code } = await startSpace(browser)
+  await stage.getByRole('button', { name: 'Play music here' }).click()
+  const phone = await joinSpace(browser, code, 'Asha')
+  const look = (state: 'hidden' | 'visible') =>
+    stage.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+  await look('hidden')
+  await addSong(phone, 'Needle Drop')
+  await expect(phone.getByText('The player is hidden')).toBeVisible()
+  await look('visible')
+  await expect(stage.getByTestId('fake-player')).toHaveAttribute('data-state', 'playing')
+  await expect(phone.getByText('The player is hidden')).toBeHidden()
+})
+
+test('titles are never cut short on a phone', async ({ browser }) => {
+  const { code } = await startSpace(browser)
+  const phone = await joinSpace(browser, code, 'Asha')
+  await phone.getByRole('searchbox').fill('longest')
+  await phone.getByRole('button', { name: 'Search' }).click()
+  const isWhole = (element: HTMLElement) => element.scrollHeight <= element.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1
+  expect(await phone.getByRole('heading', { name: /the longest title/i }).evaluate(isWhole)).toBe(true)
+  await phone.getByRole('button', { name: /^Add The Longest Title/ }).click()
+  expect(await phone.getByTestId('strip-title').evaluate(isWhole)).toBe(true)
+})

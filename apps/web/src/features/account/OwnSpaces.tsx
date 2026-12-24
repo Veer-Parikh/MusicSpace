@@ -95,7 +95,10 @@ export function OwnSpaces() {
         </p>
         <QuietButton
           onClick={() => {
-            void authApi.signOut().finally(() => router.push('/'))
+            authApi.signOut().then(
+              () => router.push('/'),
+              (error: unknown) => setProblem(messageOf(error)),
+            )
           }}
         >
           Sign out

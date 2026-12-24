@@ -3,7 +3,7 @@
 import type { ErrorCode } from '@musicspace/contracts'
 import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Key, KeyLink } from '@/components/Key.tsx'
 import { Page } from '@/components/Page.tsx'
 import { useMedia } from '@/lib/use-media.ts'
@@ -82,11 +82,18 @@ export function SpaceScreen({ code }: { code: string }) {
   return view === 'stage' ? <LiveStage {...shared} /> : <LiveRemote {...shared} />
 }
 
+const SLOW_MS = 8000
+
 function Opening() {
+  const [isSlow, setIsSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [])
   return (
-    <div className="grid min-h-dvh place-items-center">
+    <div className="grid min-h-dvh place-items-center px-6 text-center">
       <p role="status" className="text-xl">
-        Opening the space
+        {isSlow ? 'MusicSpace is slow to answer. Check your connection. This keeps trying by itself.' : 'Opening the space'}
       </p>
     </div>
   )

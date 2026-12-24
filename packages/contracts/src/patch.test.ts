@@ -3,7 +3,8 @@ import { applyPatch } from './patch.ts'
 import type { Entry, SpaceSnapshot } from './types.ts'
 
 const entry = (id: string, voterIds: string[] = []): Entry => ({
-  id, videoId: id, title: id, channel: '', thumbnailUrl: '', durationSeconds: 1, colours: ['#000000', '#ffffff'], addedBy: null, addedAt: 0, status: 'waiting', voterIds,
+  id, videoId: id, title: id, channel: '', thumbnailUrl: '', durationSeconds: 1, colours: ['#000000', '#ffffff'],
+  addedBy: null, addedAt: 0, finishedAt: null, status: 'waiting', voterIds,
 })
 const snapshot: SpaceSnapshot = {
   revision: 4,

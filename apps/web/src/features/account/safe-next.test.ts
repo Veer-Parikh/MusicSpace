@@ -7,6 +7,10 @@ test.each([
   ['https://elsewhere.test', '/spaces'],
   ['//elsewhere.test', '/spaces'],
   ['/\\elsewhere.test', '/spaces'],
+  ['/\t/elsewhere.test', '/spaces'],
+  ['/\n\\elsewhere.test', '/spaces'],
+  ['/.//elsewhere.test', '/spaces'],
+  ['/s/ABCDEF?view=stage', '/s/ABCDEF?view=stage'],
   ['javascript:alert(1)', '/spaces'],
 ])('after signing in, %s leads to %s', (next, page) => {
   expect(safeNext(next)).toBe(page)

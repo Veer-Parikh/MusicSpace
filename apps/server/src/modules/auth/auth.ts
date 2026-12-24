@@ -5,7 +5,6 @@ import { anonymous } from 'better-auth/plugins'
 import type { Logger } from 'pino'
 import type { Config } from '../../core/config.ts'
 import type { Database } from '../../core/db.ts'
-import { moveGuestToAccount } from './move-guest.ts'
 import type { Mailer } from './mailer.ts'
 
 /** Set by our own middleware from the connection, so nobody can invent an address to dodge the limits. */
@@ -17,9 +16,10 @@ interface Dependencies {
   mailer: Mailer
   logger: Logger
   beforeAccountDeleted(userId: string): Promise<void>
+  linkGuest(guestId: string, accountId: string): Promise<void>
 }
 
-export function createAuth({ config, db, mailer, logger, beforeAccountDeleted }: Dependencies) {
+export function createAuth({ config, db, mailer, logger, beforeAccountDeleted, linkGuest }: Dependencies) {
   return betterAuth({
     appName: 'MusicSpace',
     baseURL: config.SERVER_URL,
@@ -62,7 +62,7 @@ export function createAuth({ config, db, mailer, logger, beforeAccountDeleted }:
       anonymous({
         emailDomainName: 'guest.musicspace.invalid',
         onLinkAccount: async ({ anonymousUser, newUser }) => {
-          await moveGuestToAccount(db, anonymousUser.user.id, newUser.user.id)
+          await linkGuest(anonymousUser.user.id, newUser.user.id)
         },
       }),
     ],

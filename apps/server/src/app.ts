@@ -14,6 +14,7 @@ import { createLogger } from './core/logger.ts'
 import { LiveChannel } from './core/live-channel.ts'
 import { RateLimiter } from './core/rate-limiter.ts'
 import { CLIENT_ADDRESS_HEADER, createAuth } from './modules/auth/auth.ts'
+import { moveGuestToAccount } from './modules/auth/move-guest.ts'
 import { createMailer, type Mailer } from './modules/auth/mailer.ts'
 import { createFindViewer } from './modules/auth/viewer.ts'
 import { CatalogRepository } from './modules/catalog/catalog.repository.ts'
@@ -73,19 +74,21 @@ export async function createApp(config: Config, overrides: Overrides = {}): Prom
   const now = overrides.now ?? Date.now
   const source = overrides.source ?? chooseSource(config, logger)
   const db = createDatabase(config.DATABASE_URL)
+  const live = new LiveChannel()
+  const presence = new Presence()
+  const changes = new SpaceChanges(db, now)
+  const repository = new SpacesRepository(db)
+  const spaces = new SpacesService(repository, changes, presence, live)
   const auth = createAuth({
     config,
     db,
     mailer: overrides.mailer ?? createMailer(config, logger),
     logger,
     beforeAccountDeleted: (userId) => spaces.deleteAllOf(userId),
+    linkGuest: (guestId, accountId) => moveGuestToAccount({ db, changes, repository, presence }, guestId, accountId),
   })
   const findViewer = createFindViewer(auth)
 
-  const live = new LiveChannel()
-  const presence = new Presence()
-  const changes = new SpaceChanges(db, now)
-  const spaces = new SpacesService(new SpacesRepository(db), changes, presence, live)
   const catalog = new CatalogService(source, new CatalogRepository(db), {
     perSpace: config.SEARCHES_PER_SPACE,
     perPerson: config.SEARCHES_PER_PERSON,

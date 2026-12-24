@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { listPlayed } from '../queue/list-played.ts'
 import { ADD_MESSAGES } from '../queue/outcomes.ts'
 import { Remote } from '../remote/Remote.tsx'
 import { LiveSearch } from './LiveSearch.tsx'
@@ -20,9 +21,6 @@ export interface LiveViewProps extends SessionState {
 
 /** The phone remote, connected to a real space. */
 export function LiveRemote({ live, session, isConnected, speaker, message, joinUrl, viewSwitch }: LiveViewProps) {
-  const played = live.space.entries
-    .filter(({ status }) => status === 'played' || status === 'skipped' || status === 'unplayable')
-    .reverse()
   const addAgain = (videoId: string) => session.attempt(async () => session.say(ADD_MESSAGES[await session.add(videoId)]))
   return (
     <>
@@ -32,7 +30,7 @@ export function LiveRemote({ live, session, isConnected, speaker, message, joinU
         actions={{ vote: session.vote, remove: session.remove, addAgain: (entry) => void addAgain(entry.videoId) }}
         host={live.isHost ? session : undefined}
         search={<LiveSearch session={session} isHost={live.isHost} />}
-        played={played}
+        played={listPlayed(live.space.entries)}
         notice={<SpaceNotice live={live} isConnected={isConnected} session={session} />}
         speaker={<PersonalSpeaker live={live} session={session} isOn={speaker === 'personal'} />}
         menu={

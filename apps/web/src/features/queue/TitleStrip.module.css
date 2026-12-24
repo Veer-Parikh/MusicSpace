@@ -1,5 +1,6 @@
 .strip {
   --rule: var(--color-red);
+  --focus: var(--color-ink);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
@@ -26,10 +27,6 @@
   padding: 7px 10px;
 }
 .title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-family: var(--font-strip);
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -37,6 +34,10 @@
   line-height: 1.32;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.title[data-long='true'] {
+  font-size: clamp(14px, 0.86vw, 19px);
+  line-height: 1.25;
 }
 /* The artist sits between two red bars, as on a printed strip. */
 .channel {
@@ -122,7 +123,7 @@
   & .art {
     height: 45px;
   }
-  & .title {
+  & .title:not([data-long='true']) {
     font-size: 16px;
   }
   & .channel,
@@ -136,5 +137,28 @@
     min-height: 44px;
     min-width: 44px;
     margin-block: -12px;
+  }
+}
+@media (max-width: 639px) {
+  .strip[data-size='stage'] .art {
+    height: 40px;
+  }
+  .strip[data-size='stage'] .quiet {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -10px;
+  }
+}
+@media (max-width: 374px) {
+  .strip .foot {
+    flex-wrap: wrap;
+    column-gap: 6px;
+    row-gap: 4px;
+  }
+  .strip .addedBy {
+    flex-basis: 100%;
+  }
+  .strip .card {
+    padding-inline: 6px;
   }
 }

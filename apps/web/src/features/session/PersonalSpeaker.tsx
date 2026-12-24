@@ -28,7 +28,7 @@ export function PersonalSpeaker({ live, session, isOn }: PersonalSpeakerProps) {
           <p>{live.current ? 'Playing on this device' : 'Ready. The next song plays on this device.'}</p>
           <QuietButton onClick={() => session.stopSpeaker()}>Stop listening</QuietButton>
         </div>
-        {note && <Notice title={SPEAKER_NOTES[note].title}>{SPEAKER_NOTES[note].text}</Notice>}
+        {note && !live.clock.trouble && <Notice title={SPEAKER_NOTES[note].title}>{SPEAKER_NOTES[note].text}</Notice>}
       </section>
     )
   }

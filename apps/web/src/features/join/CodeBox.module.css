@@ -1,20 +1,22 @@
 .box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  width: 100%;
   gap: 6px 10px;
 }
 .box label {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   font-size: 18px;
   font-weight: 500;
 }
 .box input {
-  width: 9.2em;
+  min-width: 0;
+  width: 100%;
   min-height: 48px;
   padding: 0 14px;
   border: 2px solid var(--color-chrome);
-  border-radius: 8px;
+  border-radius: var(--radius-key);
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-strip);
@@ -22,9 +24,19 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  text-align: center;
+}
+.box input::placeholder {
+  color: var(--color-ink-soft);
+  letter-spacing: 0.16em;
+}
+.box p:empty {
+  display: none;
 }
 .box p:not(:empty) {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   color: var(--color-lamp);
-  font-size: 17px;
+  font-size: 16px;
+  line-height: 1.25;
+  margin-top: 4px;
 }

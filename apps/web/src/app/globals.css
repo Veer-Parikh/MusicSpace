@@ -34,7 +34,8 @@
     min-height: 100dvh;
   }
   :focus-visible {
-    outline: 3px solid var(--color-lamp);
+    /* Light surfaces set --focus to ink, because the lamp colour can't be seen on paper. */
+    outline: 3px solid var(--focus, var(--color-lamp));
     outline-offset: 2px;
   }
   button:not(:disabled),

@@ -22,6 +22,7 @@ const entry = (i: number): Entry => ({
   addedAt: i,
   status: 'waiting',
   voterIds: [],
+  finishedAt: null,
 })
 const member = (i: number, isConnected = true): Member => ({ id: `m${i}`, name: `Person ${i}`, colour: '#ffc46b', isHost: false, isConnected })
 

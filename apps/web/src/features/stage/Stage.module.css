@@ -250,3 +250,11 @@
     min-height: 48px;
   }
 }
+@media (max-width: 359px) {
+  .name {
+    font-size: 29px;
+  }
+  .toolbar {
+    gap: 9px;
+  }
+}

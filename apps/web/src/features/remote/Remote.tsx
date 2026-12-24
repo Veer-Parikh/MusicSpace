@@ -4,6 +4,7 @@ import type { Entry } from '@musicspace/contracts'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLAYBACK_LABELS } from '../queue/playback-labels.ts'
 import { QueueList } from '../queue/QueueList.tsx'
+import { isLongTitle } from '../queue/TitleStrip.tsx'
 import type { HostActions, QueueActions, SpaceState } from '../queue/types.ts'
 import styles from './Remote.module.css'
 
@@ -68,7 +69,7 @@ export function Remote({ state, viewerId, actions, host, search, played, notice,
               <img src={current.thumbnailUrl} alt="" className={styles.art} />
               <div className={styles.song}>
                 <p className={styles.kicker}>{PLAYBACK_LABELS[space.playback]}</p>
-                <h2 className={styles.title} title={current.title} dir="auto">
+                <h2 className={styles.title} data-long={isLongTitle(current.title)} dir="auto">
                   {current.title}
                 </h2>
                 <p className={styles.channel} dir="auto">
@@ -123,7 +124,7 @@ export function Remote({ state, viewerId, actions, host, search, played, notice,
               {played.map((entry) => (
                 <li key={entry.id}>
                   <div className={styles.song}>
-                    <h3 title={entry.title} dir="auto">
+                    <h3 data-long={isLongTitle(entry.title)} dir="auto">
                       {entry.title}
                     </h3>
                     <p className={styles.channel} dir="auto">

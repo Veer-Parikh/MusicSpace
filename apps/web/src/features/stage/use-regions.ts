@@ -34,15 +34,13 @@ export function useRegions(stage: RefObject<HTMLElement | null>): Regions | null
   useLayoutEffect(() => {
     const element = stage.current
     if (!element) return
-    const update = () =>
-      setRegions((previous) => {
-        const next = measure(element)
-        return JSON.stringify(previous) === JSON.stringify(next) ? previous : next
-      })
-    const observer = new ResizeObserver(update)
+    const observer = new ResizeObserver(() => {
+      const next = measure(element)
+      setRegions((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+    })
     observer.observe(element)
-    for (const part of element.querySelectorAll('[data-region]')) observer.observe(part)
-    update()
+    // In the stacked layout a taller notice moves the video without resizing it.
+    for (const part of element.querySelectorAll('[data-region], [data-stage-layout]')) observer.observe(part)
     return () => observer.disconnect()
   }, [stage])
   return regions

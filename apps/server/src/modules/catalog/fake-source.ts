@@ -22,6 +22,7 @@ export const FAKE_SONGS: readonly Song[] = [
   song(10, 'Loose Change', 'Diner Tapes', 175),
   song(11, 'Quarter Past', 'Diner Tapes', 185),
   song(12, 'Chrome Moon', 'Diner Tapes', 195),
+  song(13, 'The Longest Title (Official Video) | Remastered in Stereo from the Original Tapes, with Lyrics, 2026', 'Diner Tapes', 205),
 ]
 
 export function createFakeSource(): SongSource {

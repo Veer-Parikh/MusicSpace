@@ -1,6 +1,38 @@
 .card {
   min-width: 0;
 }
+.platter {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .platter {
+    display: block;
+    grid-row: 1 / 5;
+    width: clamp(76px, 24vw, 104px);
+    margin: 6px 16px 6px 0;
+  }
+  .card:has(.platter) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .card .title {
+    -webkit-line-clamp: 3;
+  }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .label {
+    animation: turn 1.333s linear infinite paused;
+  }
+  .label[data-turning='true'] {
+    animation-play-state: running;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .kicker {
   color: var(--color-lamp);
   font-weight: 600;
@@ -19,6 +51,7 @@
   overflow-wrap: anywhere;
 }
 .channel {
+  overflow-wrap: anywhere;
   margin-top: 10px;
   font-family: var(--font-strip);
   font-size: clamp(15px, 1vw, 19px);

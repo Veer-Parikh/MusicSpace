@@ -122,7 +122,7 @@ export class Mechanism {
     if (!input) return false
     if (input.reducedMotion || dt > CATCH_UP_SECONDS) {
       this.#settle()
-      return false
+      return !input.reducedMotion && input.isPlaying && this.#seated !== null
     }
     const swapping = this.#stepSwap(dt)
     const turning = this.#stepTurntable(dt, input.isPlaying)

@@ -75,10 +75,6 @@
   min-width: 0;
 }
 .text h3 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.2;

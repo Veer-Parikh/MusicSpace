@@ -40,3 +40,24 @@ test('the menu never covers the video', async ({ browser }) => {
     await expectVideoIsClear(phone, { width, height })
   }
 })
+
+test('short messages keep off the video too', async ({ browser }) => {
+  const { page: stage, code } = await startSpace(browser)
+  await stage.getByRole('button', { name: 'Play music here' }).click()
+  const phone = await joinSpace(browser, code, 'Asha')
+  await addSong(phone, 'Needle Drop')
+  await addSong(phone, 'Second Side')
+  await expect(stage.getByTestId('fake-player')).toBeVisible()
+  await stage.route('**/vote', (route) => route.abort())
+  for (const [width, height] of [[1440, 900], [1024, 768], [900, 600]] as const) {
+    await stage.setViewportSize({ width, height })
+    // Without scrolling to it first, as Playwright's own click would.
+    await stage.getByRole('button', { name: /^Vote for Second Side/ }).evaluate((button: HTMLElement) => button.click())
+    const message = stage.getByText('We could not reach MusicSpace')
+    await expect(message).toBeInViewport()
+    const [words, video] = [(await message.boundingBox())!, (await stage.getByTestId('player').boundingBox())!]
+    const isClear = words.y >= video.y + video.height || words.y + words.height <= video.y || words.x >= video.x + video.width
+    expect(isClear, `${width}x${height}`).toBe(true)
+    await expect(message).toBeHidden({ timeout: 8000 })
+  }
+})

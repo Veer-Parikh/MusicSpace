@@ -4,6 +4,7 @@ import {
   type AddOutcome,
   type ApiError,
   type ClientEvents,
+  type ErrorCode,
   type Entry,
   type ServerEvents,
   type SpaceClosedReason,
@@ -11,6 +12,7 @@ import {
   type SpaceSnapshot,
   type SpeakerKind,
   type SpeakerReport,
+  type StartSpeaker,
 } from '@musicspace/contracts'
 import type { Socket } from 'socket.io-client'
 import { createStore, type StoreApi } from 'zustand/vanilla'
@@ -39,11 +41,19 @@ export interface SessionState {
   closed: SpaceClosedReason | null
   /** This device's own speaker, if it is one. */
   speaker: SpeakerKind | null
+  /** The page is on screen, and so is most of the player if there is one. */
+  isVisible: boolean
   /** Rises when the server asks the player to load its song again. */
   reloads: number
   /** Something to tell this person. `id` rises, so the same words twice are still news. */
   message: { id: number; text: string } | null
 }
+
+/** The server had a bad moment, or wants us to slow down. Anything else is a real answer. */
+const PASSING: ReadonlySet<string> = new Set<ErrorCode>(['server-error', 'too-many-requests'])
+const RETRY_MS = 5000
+
+const createScreenId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 interface WantedVote {
   wanted: boolean
@@ -68,7 +78,12 @@ export class SpaceSession {
   #votes = new Map<string, WantedVote>()
   #lastVote: VotePulse | null = null
   #messageCount = 0
-  #isVisible = true
+  readonly #screenId = createScreenId()
+  #isPageVisible = true
+  #isPlayerInView = true
+  /** The server knows this speaker, so starting it again is only catching up. */
+  #hasStarted = false
+  #retry: ReturnType<typeof setTimeout> | undefined
 
   constructor(code: string, socket: LiveSocket, api: SpaceApi, now: () => number = () => performance.now()) {
     this.#code = code
@@ -81,6 +96,7 @@ export class SpaceSession {
       refusal: null,
       closed: null,
       speaker: null,
+      isVisible: true,
       reloads: 0,
       message: null,
     }))
@@ -88,6 +104,8 @@ export class SpaceSession {
     socket.on('disconnect', () => this.store.setState({ isConnected: false }))
     socket.on('connect_error', (error) => {
       if (error.message === 'not-signed-in') this.#refuse({ code: 'not-signed-in', message: 'Join this space first.' })
+      // The library tries again by itself, except when the server turned us away.
+      else if (!socket.active) this.#tryLater(() => socket.connect())
     })
     socket.on('space:patch', (patch) => this.#receive(patch))
     socket.on('space:clock', (clock) => {
@@ -112,6 +130,7 @@ export class SpaceSession {
   }
 
   disconnect(): void {
+    clearTimeout(this.#retry)
     this.#socket.disconnect()
   }
 
@@ -165,6 +184,7 @@ export class SpaceSession {
   // ── Speaker ───────────────────────────────────────────────────────────────
 
   async startSpeaker(kind: SpeakerKind): Promise<void> {
+    this.#hasStarted = false
     this.store.setState({ speaker: kind })
     await this.#announceSpeaker()
   }
@@ -174,9 +194,21 @@ export class SpaceSession {
     if (this.#socket.connected) this.#socket.emit('speaker:stop')
   }
 
-  setVisible(isVisible: boolean): void {
-    if (this.#isVisible === isVisible) return
-    this.#isVisible = isVisible
+  setPageVisible(isVisible: boolean): void {
+    this.#isPageVisible = isVisible
+    this.#updateVisible()
+  }
+
+  /** For a player to say while it is on the page. */
+  setPlayerInView(isInView: boolean): void {
+    this.#isPlayerInView = isInView
+    this.#updateVisible()
+  }
+
+  #updateVisible(): void {
+    const isVisible = this.#isPageVisible && this.#isPlayerInView
+    if (this.store.getState().isVisible === isVisible) return
+    this.store.setState({ isVisible })
     if (this.#socket.connected && this.store.getState().speaker) this.#socket.emit('speaker:visibility', { isVisible })
   }
 
@@ -202,7 +234,8 @@ export class SpaceSession {
     try {
       const reply = await this.#socket.timeout(10_000).emitWithAck('space:open', { code: this.#code })
       if (!reply.ok) {
-        this.#refuse(reply.error)
+        if (PASSING.has(reply.error.code)) this.#tryLater(() => void this.#open())
+        else this.#refuse(reply.error)
         return
       }
       this.#snapshot = reply.value
@@ -210,8 +243,9 @@ export class SpaceSession {
       for (const [entryId, vote] of this.#votes) if (!vote.isSending) this.#votes.delete(entryId)
       this.#isOpening = false
       for (const patch of this.#early) this.#receive(patch)
-      this.store.setState({ isConnected: true, refusal: null })
       this.#show()
+      // Reconnecting speakers must see the fresh clock before they can play again.
+      this.store.setState({ isConnected: true, refusal: null })
       if (this.store.getState().speaker) await this.#announceSpeaker()
     } catch {
       // No answer in time. Start again with a new connection.
@@ -237,16 +271,19 @@ export class SpaceSession {
   }
 
   async #announceSpeaker(): Promise<void> {
-    const kind = this.store.getState().speaker
+    const { speaker: kind, isVisible } = this.store.getState()
     if (!kind || !this.#socket.connected) return
+    const start: StartSpeaker = { kind, isVisible, screenId: this.#screenId, isResuming: this.#hasStarted }
     try {
-      const reply = await this.#socket.timeout(10_000).emitWithAck('speaker:start', { kind })
+      const reply = await this.#socket.timeout(10_000).emitWithAck('speaker:start', start)
       if (!reply.ok) {
         this.store.setState({ speaker: null })
         this.say(reply.error.message)
-      } else if (!this.#isVisible) {
-        this.#socket.emit('speaker:visibility', { isVisible: false })
+        return
       }
+      this.#hasStarted = true
+      const isVisibleNow = this.store.getState().isVisible
+      if (isVisibleNow !== isVisible) this.#socket.emit('speaker:visibility', { isVisible: isVisibleNow })
     } catch {
       // The connection dropped. Opening the space again starts the speaker again.
     }
@@ -272,6 +309,11 @@ export class SpaceSession {
       this.say(messageOf(error))
     }
     this.#show()
+  }
+
+  #tryLater(work: () => void): void {
+    clearTimeout(this.#retry)
+    this.#retry = setTimeout(work, RETRY_MS)
   }
 
   #refuse(refusal: NonNullable<SessionState['refusal']>): void {

@@ -6,7 +6,7 @@ import { SpeakerSync, type SyncInput } from './speaker-sync.ts'
 let now = 0
 let position = 0
 const player = { load: vi.fn(), play: vi.fn(), pause: vi.fn(), seek: vi.fn(), position: () => position, destroy: vi.fn() } satisfies Player
-const out = { report: vi.fn(), ended: vi.fn(), failed: vi.fn(), note: vi.fn() }
+const out = { report: vi.fn(), ended: vi.fn(), failed: vi.fn(), note: vi.fn(), resume: vi.fn() }
 let sync: SpeakerSync
 
 beforeEach(() => {
@@ -23,6 +23,7 @@ const input = (clock: Partial<PlaybackClock> = {}, rest: Partial<SyncInput> = {}
   song: clock.entryId === null ? null : song(clock.entryId ?? 'a'),
   isLead: true,
   isVisible: true,
+  canResume: true,
   ...rest,
 })
 
@@ -129,12 +130,14 @@ test('a follower that finishes early, or cannot play the video, does not move th
   expect(out.note).toHaveBeenLastCalledWith('cannot-play')
 })
 
-test('the lead passes on errors, and loads again when asked', () => {
+test('the lead passes on errors, and a failed follower never stops the room', () => {
   sync.update(input({ positionSeconds: 5 }))
   sync.handleError(150)
   expect(out.failed).toHaveBeenCalledExactlyOnceWith('a', 150)
-  sync.reload()
-  expect(player.load).toHaveBeenCalledTimes(2)
+  sync.update(input({}, { isLead: false }))
+  sync.handleUnavailable()
+  expect(out.failed).toHaveBeenCalledTimes(1)
+  expect(out.note).toHaveBeenLastCalledWith('no-player')
 })
 
 test('a song paused while still loading is loaded again at the right place', () => {
@@ -150,4 +153,59 @@ test('stops when the song is cleared', () => {
   sync.handleState('playing')
   sync.update(input({ entryId: null, state: 'idle' }))
   expect(player.pause).toHaveBeenCalled()
+})
+
+test('its own pause, arriving late, is not taken for someone pressing pause', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  // The connection blips: for a moment nobody leads, then this device does again.
+  sync.update(input({ isStalled: true }, { isLead: false }))
+  expect(player.pause).toHaveBeenCalledTimes(1)
+  sync.update(input())
+  now = 100
+  sync.handleState('paused')
+  expect(player.play).toHaveBeenCalledTimes(1)
+  sync.handleState('playing')
+  position = 4
+  sync.tick()
+  expect(out.report).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'playing' }))
+})
+
+test('after pausing in the video, the host can also start it again from any device', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  sync.handleState('paused')
+  sync.update(input({ state: 'paused' }))
+  sync.update(input())
+  expect(player.play).toHaveBeenCalledTimes(1)
+})
+
+test('pressing play in the video while the space is paused resumes the space for a host', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  sync.update(input({ state: 'paused' }))
+  sync.handleState('paused')
+  now = 10_000
+  sync.handleState('playing')
+  expect(out.resume).toHaveBeenCalledTimes(1)
+})
+
+test('and for anyone else the video goes back to waiting', () => {
+  sync.update(input({ state: 'playing' }, { isLead: false, canResume: false }))
+  sync.handleState('playing')
+  sync.update(input({ state: 'paused' }, { isLead: false, canResume: false }))
+  sync.handleState('paused')
+  now = 10_000
+  sync.handleState('playing')
+  expect(out.resume).not.toHaveBeenCalled()
+  expect(player.pause).toHaveBeenCalledTimes(2)
+})
+
+test('a song that starts just after it was paused is paused again, and does not resume the space', () => {
+  sync.update(input())
+  sync.update(input({ state: 'paused' }))
+  now = 300
+  sync.handleState('playing')
+  expect(out.resume).not.toHaveBeenCalled()
+  expect(player.pause).toHaveBeenCalledTimes(2)
 })

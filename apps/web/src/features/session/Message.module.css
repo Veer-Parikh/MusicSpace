@@ -1,14 +1,25 @@
 .holder {
+  --edge: calc(86px + env(safe-area-inset-bottom));
   position: fixed;
   z-index: 20;
-  inset: auto 0 calc(86px + env(safe-area-inset-bottom)) 0;
+  inset: 0;
   display: flex;
   justify-content: center;
-  padding-inline: 14px;
+  align-items: flex-end;
+  padding: 12px 14px var(--edge);
   pointer-events: none;
 }
 .holder[data-place='stage'] {
-  inset: auto auto 24px 24px;
+  --edge: 24px;
+  justify-content: flex-start;
+  padding-inline: 24px;
+}
+.message[data-edge='top'] {
+  align-self: flex-start;
+}
+/* Still read out, but there is nowhere to show it without covering the video. */
+.message[data-edge='none'] {
+  opacity: 0;
 }
 .message {
   max-width: 46ch;
@@ -18,11 +29,13 @@
   color: var(--color-ink);
   font-size: 18px;
   font-weight: 500;
+  line-height: 1.25;
   box-shadow: 0 6px 20px #0008;
-  animation: rise 180ms var(--ease-mechanical);
+  animation: appear 180ms var(--ease-mechanical);
 }
-@keyframes rise {
+/* keepOffVideo measures this box before the first frame. Its edges must stay put. */
+@keyframes appear {
   from {
-    transform: translateY(12px);
+    opacity: 0;
   }
 }

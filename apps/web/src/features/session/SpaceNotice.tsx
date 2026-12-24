@@ -59,8 +59,8 @@ export function SpaceNotice({ live, isConnected, session }: SpaceNoticeProps) {
       return <Notice title="Three songs in a row would not play">That is usually the connection. We are trying one song a minute.</Notice>
     case 'player-setup':
       return (
-        <Notice title="YouTube is refusing to play videos here" actions={isHost && <Key onClick={run(session.api.resume)}>Try again</Key>}>
-          Something is wrong with how this site is set up. No songs were lost.
+        <Notice title="The YouTube player couldn’t start" actions={isHost && <Key onClick={run(session.api.resume)}>Try again</Key>}>
+          Check the connection and make sure YouTube is allowed on this screen. The queue is safe.
         </Notice>
       )
     case null:

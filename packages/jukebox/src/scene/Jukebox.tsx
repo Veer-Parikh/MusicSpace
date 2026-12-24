@@ -57,7 +57,9 @@ export function Jukebox(props: JukeboxProps) {
       onCreated={({ gl }) => {
         gl.domElement.addEventListener('webglcontextlost', (event) => {
           event.preventDefault()
-          onContextLost()
+          // Fiber releases detached canvases asynchronously. Only a loss on the
+          // current canvas is a hardware failure that warrants a permanent fallback.
+          if (gl.domElement.isConnected) onContextLost()
         })
       }}
     >

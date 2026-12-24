@@ -56,15 +56,15 @@
 }
 .title,
 .played h3 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-family: var(--font-strip);
   font-weight: 700;
   font-size: 16px;
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+.title[data-long='true'],
+.played h3[data-long='true'] {
+  font-size: 14px;
 }
 .channel {
   overflow: hidden;

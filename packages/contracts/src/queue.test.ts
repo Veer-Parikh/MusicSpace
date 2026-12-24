@@ -12,6 +12,7 @@ const entry = (overrides: Partial<Entry> = {}): Entry => ({
   colours: ['#111111', '#222222'],
   addedBy: null,
   addedAt: 0,
+  finishedAt: null,
   status: 'waiting',
   voterIds: [],
   ...overrides,

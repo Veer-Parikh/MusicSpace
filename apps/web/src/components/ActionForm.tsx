@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { messageOf } from '@/lib/request.ts'
 import { Key } from './Key.tsx'
 
@@ -17,23 +17,23 @@ interface ActionFormProps {
 
 /** A form with one button, which waits while it works and explains what went wrong. */
 export function ActionForm({ onSubmit, submit, busy, className = '', children, after }: ActionFormProps) {
-  const [isBusy, setIsBusy] = useState(false)
+  // A transition stays pending until the page it leads to is there, so the button can't be pressed again on the way.
+  const [isBusy, startWork] = useTransition()
   const [problem, setProblem] = useState('')
-  const send = async (event: FormEvent<HTMLFormElement>) => {
+  const send = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const fields = Object.fromEntries([...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]))
-    setIsBusy(true)
     setProblem('')
-    try {
-      await onSubmit(fields)
-    } catch (error) {
-      setProblem(messageOf(error))
-    } finally {
-      setIsBusy(false)
-    }
+    startWork(async () => {
+      try {
+        await onSubmit(fields)
+      } catch (error) {
+        setProblem(messageOf(error))
+      }
+    })
   }
   return (
-    <form onSubmit={(event) => void send(event)} className={`flex flex-col gap-5 ${className}`}>
+    <form onSubmit={send} className={`flex flex-col gap-5 ${className}`}>
       {children}
       <p role="alert" className="text-lg font-medium text-lamp empty:hidden">
         {problem}

@@ -35,7 +35,7 @@ export function LiveStage({ live, session, isConnected, speaker, message, joinUr
         screen={isPlayingHere && live.current ? <PlayerScreen session={session} onNote={setNote} className="h-full w-full bg-[#0a0b0b]" /> : undefined}
         start={start}
         notice={
-          note && isPlayingHere ? (
+          note && isPlayingHere && isConnected && !live.clock.trouble ? (
             <Notice title={SPEAKER_NOTES[note].title}>{SPEAKER_NOTES[note].text}</Notice>
           ) : (
             // The start button says enough before the music has begun.

@@ -5,6 +5,7 @@
 }
 /* The same typed card as a song in the queue. */
 .space {
+  --focus: var(--color-ink);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

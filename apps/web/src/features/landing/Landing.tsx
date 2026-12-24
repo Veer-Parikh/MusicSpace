@@ -27,9 +27,7 @@ export function Landing() {
         screen={<Pitch />}
         toolbar={
           <>
-            <span className={styles.demo}>
-              Demo<span className={styles.long}> with made-up songs</span>
-            </span>
+            <span className={styles.demo}>Silent demo</span>
             <Link href="/login" className={styles.signIn}>
               Sign in
             </Link>
@@ -48,8 +46,8 @@ export function Landing() {
 function Pitch() {
   return (
     <div className={styles.pitch} data-grows>
-      <h2>A jukebox the whole room can work</h2>
-      <p>Put it on the biggest screen you have. People scan a code, add songs from their phones, and vote for what plays next.</p>
+      <h2>A jukebox for the whole room</h2>
+      <p>Put it on the big screen. Everyone can add songs from their phone and vote for what plays next.</p>
       <div className={styles.ways}>
         <KeyLink href="/spaces" tone="lamp">
           Start a space
