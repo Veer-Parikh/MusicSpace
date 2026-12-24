@@ -24,6 +24,7 @@ Use a laptop and three phones with ten videos you have permission to play. Inclu
 
 - Time a QR join. Confirm a guest can add and vote without creating an account. Try voting on two phones at once. Check the screen reorders the queue without restarting the current song.
 - Start the room speaker, then a remote listener. Check both stay within 1.5 seconds after a pause and resume. Skip a song and confirm exactly one song advances.
+- Turn the room speaker's Wi-Fi off for about five seconds. Check that the music never stops, then repeat with its tab hidden.
 - Disconnect the room speaker for more than ten seconds. Check the host warning, reconnect, then repeat and use **Carry on without the room**. Check the queue survives both cases.
 - Hide the stage tab at a song boundary. Confirm it waits for visibility, then resumes. Test an unavailable video and a blocked player separately. A broken player must preserve the queue.
 - Finish ten tracks, inspect the Played list, clear the room and confirm the same code can be used again.

@@ -1,16 +1,19 @@
 'use client'
 
+import type { Trouble } from '@musicspace/contracts'
 import { useEffect, useRef } from 'react'
 import { useStore } from 'zustand'
 import { USES_FAKE_PLAYER } from '@/lib/env.ts'
 import type { SpaceSession } from '../session/space-session.ts'
 import { createFakePlayer } from './fake-player.ts'
-import { SpeakerSync, type SpeakerNote } from './speaker-sync.ts'
+import { SpeakerSync, type SpeakerNote, type SyncInput } from './speaker-sync.ts'
 import { useWakeLock } from './use-wake-lock.ts'
 import { createYouTubePlayer } from './youtube-player.ts'
 
 const createPlayer = USES_FAKE_PLAYER ? createFakePlayer : createYouTubePlayer
 const REPORT_EVERY_MS = 2000
+/** The player itself is at fault, so the next try needs a new one. */
+const PLAYER_TROUBLES: ReadonlySet<Trouble | null | undefined> = new Set<Trouble>(['player-setup', 'player-missing'])
 
 interface PlayerScreenProps {
   session: SpaceSession
@@ -22,11 +25,9 @@ interface PlayerScreenProps {
 export function PlayerScreen({ session, onNote, className }: PlayerScreenProps) {
   const container = useRef<HTMLDivElement>(null)
   const note = useRef(onNote)
-  // A disconnected lead must not keep playing or report a stale time on return.
-  // A server reload also needs a fresh iframe if initialization never finished.
-  const generation = useStore(session.store, (state) =>
-    state.isConnected && state.live?.clock.trouble !== 'player-setup' ? state.reloads : null,
-  )
+  // Each number gets a new player, and null has none. A short drop changes nothing here: the music
+  // carries on, because a new player means silence, and could not even start in a hidden tab.
+  const generation = useStore(session.store, ({ isCutOff, live, reloads }) => (isCutOff || PLAYER_TROUBLES.has(live?.clock.trouble) ? null : reloads))
   useEffect(() => {
     note.current = onNote
   }, [onNote])
@@ -52,18 +53,23 @@ export function PlayerScreen({ session, onNote, className }: PlayerScreenProps) 
       () => performance.now(),
     )
 
+    let wasAway = false
     const update = () => {
       const { live, isVisible, isConnected, reloads } = session.store.getState()
+      if (!isConnected) wasAway = true
       if (!live || !isConnected || reloads !== generation) return
       const { current, clock, clockAt, isLead, isHost } = live
-      sync.update({
+      const input: SyncInput = {
         clock,
         clockAt,
         song: current && { entryId: current.id, videoId: current.videoId, durationSeconds: current.durationSeconds },
         isLead,
         isVisible,
         canResume: isHost,
-      })
+      }
+      if (wasAway) sync.rejoin(input)
+      else sync.update(input)
+      wasAway = false
     }
 
     const stopListening = session.store.subscribe(update)
@@ -82,7 +88,7 @@ export function PlayerScreen({ session, onNote, className }: PlayerScreenProps) 
       watcher.disconnect()
       clearInterval(timer)
       sync.destroy()
-      session.setPlayerInView(true)
+      session.playerRemoved()
     }
   }, [session, generation])
 

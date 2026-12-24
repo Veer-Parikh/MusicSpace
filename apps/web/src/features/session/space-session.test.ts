@@ -29,11 +29,15 @@ const snapshot = (revision: number, entries: Entry[]): SpaceSnapshot => ({
 /** Stands in for the socket. `answers` holds the replies still to come for `space:open`. */
 class FakeSocket {
   connected = false
+  id: string | undefined
+  #connections = 0
   /** False once the library has stopped trying by itself. */
   active = true
   handlers = new Map<string, (...args: never[]) => void>()
   answers: ((snapshot: SpaceSnapshot) => void)[] = []
   refuse: (code: string) => void = () => undefined
+  /** Like the library, gives up on unanswered questions when the connection drops. */
+  #abandon: (() => void)[] = []
   sent: unknown[][] = []
   on(event: string, handler: (...args: never[]) => void) {
     this.handlers.set(event, handler)
@@ -44,11 +48,15 @@ class FakeSocket {
   }
   connect() {
     this.connected = true
+    this.id = `connection-${++this.#connections}`
     this.fire('connect')
     return this
   }
   disconnect() {
     this.connected = false
+    this.id = undefined
+    this.answers = []
+    for (const abandon of this.#abandon.splice(0)) abandon()
     this.fire('disconnect')
     return this
   }
@@ -61,7 +69,8 @@ class FakeSocket {
   emitWithAck(event: string, ...args: unknown[]) {
     this.sent.push([event, ...args])
     if (event !== 'space:open') return Promise.resolve({ ok: true, value: {} })
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      this.#abandon.push(() => reject(new Error('socket has been disconnected')))
       this.refuse = (code) => {
         this.answers.shift()
         resolve({ ok: false, error: { code, message: code } })
@@ -158,7 +167,7 @@ test('after a dropped connection the speaker starts again by itself', async () =
   await socket.answer(snapshot(3, []))
   await vi.waitFor(() => expect(socket.sent).toEqual([
     ['space:open', { code: 'ABCDEF' }],
-    ['speaker:start', { kind: 'room', isVisible: true, isResuming: true, screenId: expect.stringMatching(/^[a-f0-9]{32}$/) }],
+    ['speaker:start', { kind: 'room', isVisible: true, isResuming: true, playingEntryId: null, screenId: expect.stringMatching(/^[a-f0-9]{32}$/) }],
   ]))
 })
 
@@ -239,6 +248,107 @@ test('leaving the page ends the trying', async () => {
     session.disconnect()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(connect).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+const leading = (revision: number, speakerId: string | null, state: 'playing' | 'paused' = 'playing'): SpaceSnapshot => {
+  const base = snapshot(revision, [{ ...entry('a'), status: 'playing' }])
+  return {
+    ...base,
+    space: { ...base.space, currentEntryId: 'a', playback: state },
+    clock: { ...base.clock, entryId: 'a', state, lead: speakerId === null ? null : { speakerId, memberId: 'me', kind: 'room' } },
+  }
+}
+const startSpeaking = async (state: 'playing' | 'paused' = 'playing') => {
+  await socket.answer(leading(1, null, state))
+  await session.startSpeaker('room')
+  socket.fire('space:clock', leading(1, socket.id!, state).clock)
+  session.report({ entryId: 'a', state: 'playing', positionSeconds: 3 })
+}
+
+test('after a short drop it says which song never stopped, and only then counts as connected', async () => {
+  await startSpeaking()
+  expect(live().isLead).toBe(true)
+  socket.disconnect()
+  // A vote made offline must not make it forget that it was leading.
+  session.vote('a')
+  expect(live().isLead).toBe(true)
+
+  const wasConnected: boolean[] = []
+  const emitWithAck = socket.emitWithAck.bind(socket)
+  vi.spyOn(socket, 'emitWithAck').mockImplementation((event, ...args) => {
+    if (event === 'speaker:start') wasConnected.push(session.store.getState().isConnected)
+    return emitWithAck(event, ...args)
+  })
+  socket.connect()
+  await socket.answer(leading(2, null))
+  await vi.waitFor(() => expect(session.store.getState().isConnected).toBe(true))
+  expect(wasConnected).toEqual([false])
+  expect(socket.sentOf('speaker:start').at(-1)).toMatchObject({ isResuming: true, playingEntryId: 'a' })
+})
+
+test('a song that was paused, or whose player has gone, is not still playing', async () => {
+  await startSpeaking('paused')
+  socket.disconnect()
+  socket.connect()
+  await socket.answer(leading(2, null, 'paused'))
+  await vi.waitFor(() => expect(socket.sentOf('speaker:start')).toHaveLength(2))
+  expect(socket.sentOf('speaker:start').at(-1)).toMatchObject({ playingEntryId: null })
+
+  socket.fire('space:clock', leading(2, socket.id!).clock)
+  session.report({ entryId: 'a', state: 'playing', positionSeconds: 5 })
+  session.playerRemoved()
+  socket.disconnect()
+  socket.connect()
+  await socket.answer(leading(3, null))
+  await vi.waitFor(() => expect(socket.sentOf('speaker:start')).toHaveLength(3))
+  expect(socket.sentOf('speaker:start').at(-1)).toMatchObject({ playingEntryId: null })
+})
+
+test('is cut off once the room has stopped waiting, until it is back', async () => {
+  vi.useFakeTimers()
+  try {
+    await startSpeaking()
+    const isCutOff = () => session.store.getState().isCutOff
+    socket.disconnect()
+    await vi.advanceTimersByTimeAsync(9000)
+    socket.connect()
+    socket.disconnect()
+    expect(isCutOff()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(isCutOff()).toBe(true)
+
+    socket.connect()
+    await socket.answer(leading(2, null))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.store.getState()).toMatchObject({ isCutOff: false, isConnected: true })
+
+    socket.disconnect()
+    await vi.advanceTimersByTimeAsync(3000)
+    socket.connect()
+    await socket.answer(leading(3, null))
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(isCutOff()).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a page that is left and opened again can still be cut off', async () => {
+  vi.useFakeTimers()
+  try {
+    await startSpeaking()
+    session.disconnect()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(session.store.getState().isCutOff).toBe(false)
+    session.connect()
+    await socket.answer(leading(2, null))
+    await vi.advanceTimersByTimeAsync(0)
+    socket.disconnect()
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(session.store.getState().isCutOff).toBe(true)
   } finally {
     vi.useRealTimers()
   }

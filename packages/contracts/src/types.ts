@@ -56,6 +56,8 @@ export type Trouble =
   | 'songs-failing'
   /** YouTube refuses to play anything from this site. */
   | 'player-setup'
+  /** The leading screen could not load YouTube's player at all. */
+  | 'player-missing'
   /** The queue is left over from an earlier day. Keep it or clear it? */
   | 'old-queue'
 

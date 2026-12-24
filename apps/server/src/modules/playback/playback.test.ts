@@ -1,3 +1,4 @@
+import { PLAYER_MISSING_CODE } from '@musicspace/contracts'
 import { expect, test, vi } from 'vitest'
 import type { Person, Tab } from '../../test/person.ts'
 import { useTestApp } from '../../test/test-app.ts'
@@ -561,4 +562,76 @@ test('a hidden song that gets stuck waits to be seen, because its new player may
   await later(130_000)
   await settle()
   expect(stage.current).toBe('Needle Drop')
+})
+
+test('a short drop never stops the music, for a hidden stage or for friends elsewhere', async () => {
+  const { host, code, stage } = await party(NEEDLE, SECOND_SIDE)
+  await stage.speak('room')
+  await playing(stage, 'Needle Drop')
+  const friend = await (await server.guest(code, 'Far away')).open(code)
+  await friend.speak('personal')
+  stage.report(20)
+  stage.show(false)
+  await soon(() => expect(friend.clock.positionSeconds).toBeGreaterThanOrEqual(20))
+  const entryId = stage.clock.entryId
+  stage.close()
+  await soon(() => expect(friend.clock.lead).toBeNull())
+  expect(friend.clock).toMatchObject({ state: 'playing', isStalled: false })
+
+  await later(4_000)
+  const again = await host.open(code)
+  await again.speak('room', { isResuming: true, isVisible: false, screenId: stage.screenId, playingEntryId: entryId })
+  await settle()
+  expect(again.clock).toMatchObject({ state: 'playing', isStalled: false, trouble: null, lead: { speakerId: again.socket.id } })
+  expect(again.clock.positionSeconds).toBeGreaterThanOrEqual(24)
+})
+
+test('a hidden stage that is given up on but never stopped playing carries on from its own place', async () => {
+  const { host, code, stage } = await party(NEEDLE, SECOND_SIDE)
+  await stage.speak('room')
+  await playing(stage, 'Needle Drop')
+  stage.report(20)
+  stage.show(false)
+  const phone = await host.open(code)
+  const entryId = stage.clock.entryId
+  stage.close()
+  await soon(() => expect(phone.clock.lead).toBeNull())
+  await later(11_000)
+  await soon(() => expect(phone.clock).toMatchObject({ state: 'interrupted', trouble: 'room-lost' }))
+  // Paused where the stage was last heard, not where it would have been by now.
+  expect(phone.clock.positionSeconds).toBeLessThan(25)
+  await later(1_000)
+
+  const again = await host.open(code)
+  await again.speak('room', { isResuming: true, isVisible: false, screenId: stage.screenId, playingEntryId: entryId })
+  // Stalled means that everyone waits for the lead to say where it is.
+  await soon(() => expect(again.clock).toMatchObject({ state: 'playing', isStalled: true, trouble: null }))
+  again.report(33)
+  await soon(() => expect(phone.clock).toMatchObject({ state: 'playing', isStalled: false }))
+  expect(phone.clock.positionSeconds).toBeGreaterThanOrEqual(33)
+})
+
+test('a stage that says it still has another song playing is treated as a new player', async () => {
+  const { host, code, stage } = await party(NEEDLE, SECOND_SIDE)
+  await stage.speak('room')
+  await playing(stage, 'Needle Drop')
+  stage.report(20)
+  stage.show(false)
+  await settle()
+  const other = stage.entry('Second Side').id
+  stage.close()
+  const again = await host.open(code)
+  await again.speak('room', { isResuming: true, isVisible: false, screenId: stage.screenId, playingEntryId: other })
+  await soon(() => expect(again.clock).toMatchObject({ state: 'interrupted', trouble: 'stage-hidden' }))
+})
+
+test('a screen that cannot load the player is not mistaken for YouTube refusing this site', async () => {
+  const { host, code, stage } = await party(NIGHT_BUS)
+  await stage.speak('room')
+  await playing(stage, 'Night Bus Home')
+  stage.failed(PLAYER_MISSING_CODE)
+  await soon(() => expect(stage.clock).toMatchObject({ state: 'paused', trouble: 'player-missing' }))
+  await host.playback(code, 'resume')
+  await playing(stage, 'Night Bus Home')
+  expect(stage.clock.trouble).toBeNull()
 })

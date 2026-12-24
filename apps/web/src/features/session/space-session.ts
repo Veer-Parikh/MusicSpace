@@ -1,5 +1,6 @@
 import {
   applyPatch,
+  LEAD_GRACE_MS,
   sortQueue,
   type AddOutcome,
   type ApiError,
@@ -35,7 +36,10 @@ export interface LiveSpace extends SpaceState {
 export interface SessionState {
   /** Null until the space has opened. Stays on screen through a lost connection. */
   live: LiveSpace | null
+  /** The space is up to date here, and the server knows this device's speaker if it is one. */
   isConnected: boolean
+  /** The connection has been away for longer than the room waits for a lead. */
+  isCutOff: boolean
   /** Why the space could not be opened. */
   refusal: Pick<ApiError, 'code' | 'message'> | null
   closed: SpaceClosedReason | null
@@ -83,6 +87,11 @@ export class SpaceSession {
   #isPlayerInView = true
   /** The server knows this speaker, so starting it again is only catching up. */
   #hasStarted = false
+  /** The connection on which this device last became a speaker. It leads if the clock names this one. */
+  #speakerId: string | undefined
+  /** The song that this device's player last got going as the lead. */
+  #begunEntryId: string | null = null
+  #cutOff: ReturnType<typeof setTimeout> | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
 
   constructor(code: string, socket: LiveSocket, api: SpaceApi, now: () => number = () => performance.now()) {
@@ -93,6 +102,7 @@ export class SpaceSession {
     this.store = createStore<SessionState>(() => ({
       live: null,
       isConnected: false,
+      isCutOff: false,
       refusal: null,
       closed: null,
       speaker: null,
@@ -101,7 +111,10 @@ export class SpaceSession {
       message: null,
     }))
     socket.on('connect', () => void this.#open())
-    socket.on('disconnect', () => this.store.setState({ isConnected: false }))
+    socket.on('disconnect', () => {
+      this.store.setState({ isConnected: false })
+      this.#cutOff ??= setTimeout(() => this.store.setState({ isCutOff: true }), LEAD_GRACE_MS)
+    })
     socket.on('connect_error', (error) => {
       if (error.message === 'not-signed-in') this.#refuse({ code: 'not-signed-in', message: 'Join this space first.' })
       // The library tries again by itself, except when the server turned us away.
@@ -132,6 +145,7 @@ export class SpaceSession {
   disconnect(): void {
     clearTimeout(this.#retry)
     this.#socket.disconnect()
+    this.#stopCutOff()
   }
 
   say(text: string): void {
@@ -205,6 +219,12 @@ export class SpaceSession {
     this.#updateVisible()
   }
 
+  /** For a player to say when it is taken off the page. */
+  playerRemoved(): void {
+    this.#begunEntryId = null
+    this.setPlayerInView(true)
+  }
+
   #updateVisible(): void {
     const isVisible = this.#isPageVisible && this.#isPlayerInView
     if (this.store.getState().isVisible === isVisible) return
@@ -214,6 +234,7 @@ export class SpaceSession {
 
   // The socket keeps unsent events for later. An old position is worse than none, so check first.
   report(report: SpeakerReport): void {
+    if (report.state === 'playing') this.#begunEntryId = report.entryId
     if (this.store.getState().isConnected) this.#socket.emit('speaker:report', report)
   }
 
@@ -231,6 +252,8 @@ export class SpaceSession {
     if (this.#isOpening) return
     this.#isOpening = true
     this.#early = []
+    const connectionId = this.#socket.id
+    const playingEntryId = this.#stillPlaying()
     try {
       const reply = await this.#socket.timeout(10_000).emitWithAck('space:open', { code: this.#code })
       if (!reply.ok) {
@@ -244,9 +267,12 @@ export class SpaceSession {
       this.#isOpening = false
       for (const patch of this.#early) this.#receive(patch)
       this.#show()
-      // Reconnecting speakers must see the fresh clock before they can play again.
-      this.store.setState({ isConnected: true, refusal: null })
-      if (this.store.getState().speaker) await this.#announceSpeaker()
+      // Until the server knows this speaker again, its player carries on by itself.
+      // Told the news any earlier, it would take itself for a follower and pause.
+      if (this.store.getState().speaker) await this.#announceSpeaker(playingEntryId)
+      if (this.#socket.id !== connectionId) return
+      this.#stopCutOff()
+      this.store.setState({ isConnected: true, isCutOff: false, refusal: null })
     } catch {
       // No answer in time. Start again with a new connection.
       if (this.#socket.connected) this.#socket.disconnect().connect()
@@ -270,10 +296,17 @@ export class SpaceSession {
     this.#show()
   }
 
-  async #announceSpeaker(): Promise<void> {
+  /** The song that has kept going here since this device last led, whatever happened to its connection. */
+  #stillPlaying(): string | null {
+    const { live } = this.store.getState()
+    return live?.isLead && live.clock.state === 'playing' ? this.#begunEntryId : null
+  }
+
+  async #announceSpeaker(playingEntryId: string | null = null): Promise<void> {
     const { speaker: kind, isVisible } = this.store.getState()
     if (!kind || !this.#socket.connected) return
-    const start: StartSpeaker = { kind, isVisible, screenId: this.#screenId, isResuming: this.#hasStarted }
+    const start: StartSpeaker = { kind, isVisible, screenId: this.#screenId, isResuming: this.#hasStarted, playingEntryId }
+    this.#speakerId = this.#socket.id
     try {
       const reply = await this.#socket.timeout(10_000).emitWithAck('speaker:start', start)
       if (!reply.ok) {
@@ -309,6 +342,11 @@ export class SpaceSession {
       this.say(messageOf(error))
     }
     this.#show()
+  }
+
+  #stopCutOff(): void {
+    clearTimeout(this.#cutOff)
+    this.#cutOff = undefined
   }
 
   #tryLater(work: () => void): void {
@@ -347,7 +385,7 @@ export class SpaceSession {
         isHost,
         clock,
         clockAt: this.#clockAt,
-        isLead: clock.lead !== null && clock.lead.speakerId === this.#socket.id,
+        isLead: clock.lead !== null && clock.lead.speakerId === this.#speakerId,
       },
     })
   }

@@ -59,12 +59,19 @@ export function SpaceNotice({ live, isConnected, session }: SpaceNoticeProps) {
       return <Notice title="Three songs in a row would not play">That is usually the connection. We are trying one song a minute.</Notice>
     case 'player-setup':
       return (
+        <Notice title="YouTube is refusing to play videos here" actions={isHost && <Key onClick={run(session.api.resume)}>Try again</Key>}>
+          Something is wrong with how this site is set up. No songs were lost.
+        </Notice>
+      )
+    case 'player-missing':
+      return (
         <Notice title="The YouTube player couldn’t start" actions={isHost && <Key onClick={run(session.api.resume)}>Try again</Key>}>
           Check the connection and make sure YouTube is allowed on this screen. The queue is safe.
         </Notice>
       )
     case null:
-      if (clock.lead || queue.length === 0) return null
+      // Playing without a lead is a lead that has dropped out for a moment.
+      if (clock.lead || clock.state === 'playing' || queue.length === 0) return null
       return isHost ? (
         <Notice title="Nothing is playing this yet">Open this space on a big screen, or listen on this device.</Notice>
       ) : (

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addSong, joinSpace, queueOf, startSpace } from './people.ts'
+import { addSong, holdConnection, joinSpace, listen, look, queueOf, startSpace } from './people.ts'
 
 test('a host and two guests, from joining to the third song', async ({ browser }) => {
   test.setTimeout(90_000)
@@ -121,15 +121,10 @@ test('a song added while the big screen is hidden plays once it is seen again', 
   const { page: stage, code } = await startSpace(browser)
   await stage.getByRole('button', { name: 'Play music here' }).click()
   const phone = await joinSpace(browser, code, 'Asha')
-  const look = (state: 'hidden' | 'visible') =>
-    stage.evaluate((value) => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
-      document.dispatchEvent(new Event('visibilitychange'))
-    }, state)
-  await look('hidden')
+  await look(stage, 'hidden')
   await addSong(phone, 'Needle Drop')
   await expect(phone.getByText('The player is hidden')).toBeVisible()
-  await look('visible')
+  await look(stage, 'visible')
   await expect(stage.getByTestId('fake-player')).toHaveAttribute('data-state', 'playing')
   await expect(phone.getByText('The player is hidden')).toBeHidden()
 })
@@ -143,4 +138,48 @@ test('titles are never cut short on a phone', async ({ browser }) => {
   expect(await phone.getByRole('heading', { name: /the longest title/i }).evaluate(isWhole)).toBe(true)
   await phone.getByRole('button', { name: /^Add The Longest Title/ }).click()
   expect(await phone.getByTestId('strip-title').evaluate(isWhole)).toBe(true)
+})
+
+for (const isHidden of [false, true]) {
+  test(`the music plays on when the big screen loses its connection for a moment${isHidden ? ', even in a hidden tab' : ''}`, async ({ browser }) => {
+    const { page: stage, code } = await startSpace(browser)
+    const line = await holdConnection(stage)
+    await stage.getByRole('button', { name: 'Play music here' }).click()
+    const phone = await joinSpace(browser, code, 'Asha')
+    await addSong(phone, 'Needle Drop')
+    const player = stage.getByTestId('fake-player')
+    await expect(player).toHaveAttribute('data-state', 'playing')
+    if (isHidden) await look(stage, 'hidden')
+    const heard = await listen(stage)
+
+    await line.cut()
+    await expect(stage.getByText('Reconnecting')).toBeVisible()
+    await stage.waitForTimeout(4000)
+    await line.mend()
+    await expect(stage.getByText('Reconnecting')).toBeHidden({ timeout: 15_000 })
+    // Long enough for a wrong answer from the server to stop it.
+    await stage.waitForTimeout(3000)
+
+    expect(await heard()).toEqual(['playing'])
+    await expect(phone.getByRole('heading', { name: 'Needle Drop' })).toBeVisible()
+    await expect(phone.getByText('The player is hidden')).toBeHidden()
+  })
+}
+
+test('a big screen that stays away stops after ten seconds, and picks the song up when it is back', async ({ browser }) => {
+  const { page: stage, code } = await startSpace(browser)
+  const line = await holdConnection(stage)
+  await stage.getByRole('button', { name: 'Play music here' }).click()
+  const phone = await joinSpace(browser, code, 'Asha')
+  await addSong(phone, 'Needle Drop')
+  const player = stage.getByTestId('fake-player')
+  await expect(player).toHaveAttribute('data-state', 'playing')
+  await line.cut()
+  await stage.waitForTimeout(7000)
+  await expect(player).toHaveAttribute('data-state', 'playing')
+  await expect(player).toHaveCount(0, { timeout: 6000 })
+  await expect(phone.getByText('The big screen has dropped out')).toBeVisible()
+  await line.mend()
+  await expect(player).toHaveAttribute('data-state', 'playing', { timeout: 15_000 })
+  await expect(phone.getByText('The big screen has dropped out')).toBeHidden()
 })

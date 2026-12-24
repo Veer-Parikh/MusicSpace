@@ -1,4 +1,4 @@
-import type { PlaybackClock } from '@musicspace/contracts'
+import { PLAYER_MISSING_CODE, type PlaybackClock } from '@musicspace/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Player } from './player.ts'
 import { SpeakerSync, type SyncInput } from './speaker-sync.ts'
@@ -134,9 +134,11 @@ test('the lead passes on errors, and a failed follower never stops the room', ()
   sync.update(input({ positionSeconds: 5 }))
   sync.handleError(150)
   expect(out.failed).toHaveBeenCalledExactlyOnceWith('a', 150)
+  sync.handleUnavailable()
+  expect(out.failed).toHaveBeenLastCalledWith('a', PLAYER_MISSING_CODE)
   sync.update(input({}, { isLead: false }))
   sync.handleUnavailable()
-  expect(out.failed).toHaveBeenCalledTimes(1)
+  expect(out.failed).toHaveBeenCalledTimes(2)
   expect(out.note).toHaveBeenLastCalledWith('no-player')
 })
 
@@ -208,4 +210,43 @@ test('a song that starts just after it was paused is paused again, and does not 
   sync.handleState('playing')
   expect(out.resume).not.toHaveBeenCalled()
   expect(player.pause).toHaveBeenCalledTimes(2)
+})
+
+test('back after a short drop, the lead keeps its own place and says so at once', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  now = 10_000
+  position = 8.5
+  out.report.mockClear()
+  sync.rejoin(input({ positionSeconds: 10 }))
+  expect(player.seek).not.toHaveBeenCalled()
+  expect(player.pause).not.toHaveBeenCalled()
+  expect(out.report).toHaveBeenCalledExactlyOnceWith({ entryId: 'a', state: 'playing', positionSeconds: 8.5 })
+
+  // The room is waiting to hear from it, so its own word counts however far out it is.
+  position = 30
+  sync.rejoin(input({ positionSeconds: 10, isStalled: true }))
+  expect(player.seek).not.toHaveBeenCalled()
+  expect(out.report).toHaveBeenLastCalledWith({ entryId: 'a', state: 'playing', positionSeconds: 30 })
+})
+
+test('back after someone else has moved the song along, the lead goes to where the room is', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  now = 10_000
+  position = 10
+  out.report.mockClear()
+  sync.rejoin(input({ positionSeconds: 60 }))
+  expect(player.seek).toHaveBeenCalledExactlyOnceWith(60)
+  expect(out.report).not.toHaveBeenCalled()
+})
+
+test('a song that ended while the connection was away is reported as ended', () => {
+  sync.update(input())
+  sync.handleState('playing')
+  position = 200
+  sync.handleState('ended')
+  out.ended.mockClear()
+  sync.rejoin(input({ positionSeconds: 190 }))
+  expect(out.ended).toHaveBeenCalledExactlyOnceWith('a')
 })

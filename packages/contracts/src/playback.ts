@@ -39,6 +39,11 @@ export function couldHaveEnded(positionSeconds: number, durationSeconds: number 
 
 export const FOLLOW_TOLERANCE_SECONDS = 1
 
+/** How long everyone waits for a lead that has dropped out. Its own player carries on for as long. */
+export const LEAD_GRACE_MS = 10_000
+
 /** YouTube's "can't play this video" errors. 153 is a fault in our own setup instead. */
 export const UNPLAYABLE_CODES: ReadonlySet<number> = new Set([2, 5, 100, 101, 150])
 export const SETUP_FAULT_CODE = 153
+/** Our own: YouTube’s player never arrived on this screen, so nothing is known about the song. */
+export const PLAYER_MISSING_CODE = -1

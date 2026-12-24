@@ -36,6 +36,8 @@ export const startSpeakerSchema = z.object({
   isVisible: z.boolean(),
   /** True when the page starts again by itself after losing its connection, and nobody pressed anything. */
   isResuming: z.boolean().default(false),
+  /** The song this page's player has kept going since it last led, if it has. */
+  playingEntryId: entryIdSchema.nullable().default(null),
 })
 export const visibilitySchema = z.object({ isVisible: z.boolean() })
 export const speakerReportSchema = z.object({

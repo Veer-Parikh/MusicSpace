@@ -150,8 +150,7 @@ export class Tab {
   }
 
   async tryOpen(code: string): Promise<Reply<SpaceSnapshot>> {
-    // Use the same acknowledgement window as SpaceSession when 50 people join at once.
-    return this.socket.timeout(10_000).emitWithAck('space:open', { code })
+    return this.socket.timeout(3000).emitWithAck('space:open', { code })
   }
 
   async open(code: string): Promise<void> {

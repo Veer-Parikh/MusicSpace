@@ -1,5 +1,6 @@
 import {
   couldHaveEnded,
+  PLAYER_MISSING_CODE,
   SETUP_FAULT_CODE,
   UNPLAYABLE_CODES,
   type PlaybackClock,
@@ -16,7 +17,7 @@ import type { QueueService } from '../queue/queue.service.ts'
 import type { ChangeListener, SpaceChange, SpaceChanges, SpaceUpdate } from '../spaces/space-changes.ts'
 import type { Access, SpacesService } from '../spaces/spaces.service.ts'
 import type { PlaybackRepository } from './playback.repository.ts'
-import { FAILURES_BEFORE_SLOWING, GRACE_MS, Room, SHORTEST_GRACE_MS } from './room.ts'
+import { FAILURES_BEFORE_SLOWING, Room } from './room.ts'
 
 const STALL_MS = 60_000
 const RETRY_MS = 60_000
@@ -76,9 +77,10 @@ export class PlaybackService implements ChangeListener {
 
   // ── Speakers ──────────────────────────────────────────────────────────────
 
-  async startSpeaker({ space, member, isHost }: Access, connection: Connection, { kind, screenId, isVisible, isResuming }: StartSpeaker): Promise<PlaybackClock> {
+  async startSpeaker({ space, member, isHost }: Access, connection: Connection, { kind, screenId, isVisible, isResuming, playingEntryId }: StartSpeaker): Promise<PlaybackClock> {
     if (kind === 'room' && !isHost) throw new AppError('not-allowed')
     const socketId = connection.id
+    let isBackLate = false
     await this.#changes.run(space.id, async (change) => {
       // It may have gone while this waited its turn.
       if (!connection.connected) return
@@ -97,11 +99,24 @@ export class PlaybackService implements ChangeListener {
       room.speakers.set(socketId, { id: socketId, screenId, memberId: member.id, isHost, kind, since: this.#now(), heardAt: this.#now(), isVisible })
       room.failures = 0
       room.retryAt = null
-      room.expectNewPlayer(screenId)
       await change.checkAge()
+      const { currentEntryId, playback, isOldQueue } = change.space
+      // Its connection dropped, but its music didn't. After a restart the server can only take its word for it.
+      const neverStopped = Boolean(playingEntryId) && playingEntryId === currentEntryId && (room.begunOn === null || room.begunOn === screenId)
+      if (!neverStopped) {
+        room.expectNewPlayer(screenId)
+        return
+      }
+      room.begunOn = screenId
+      if (playback === 'interrupted' && !isOldQueue) {
+        change.set({ playback: 'playing', positionAt: change.now })
+        isBackLate = true
+      }
     })
+    const room = this.#rooms.get(space.id)
+    if (isBackLate && room?.lead?.id === socketId) room.waitForLead(this.#now())
     this.#publish(space.id)
-    return this.#rooms.get(space.id)?.clock(this.#now()) ?? this.clock(space)
+    return room?.clock(this.#now()) ?? this.clock(space)
   }
 
   /** `isGone` means the connection dropped, so the speaker gets a few seconds to come back. */
@@ -119,9 +134,7 @@ export class PlaybackService implements ChangeListener {
     const wasLead = room.lead?.id === socketId
     if (!isGone) return true
     if (!wasLead) return false
-    room.lead = null
-    room.grace = { memberId: speaker.memberId, until: Math.max(speaker.heardAt + GRACE_MS, this.#now() + SHORTEST_GRACE_MS) }
-    if (speaker.kind === 'room' && room.known.state === 'playing') room.freeze(this.#now())
+    room.loseLead(speaker, this.#now())
     this.#publish(spaceId)
     return false
   }
@@ -169,8 +182,8 @@ export class PlaybackService implements ChangeListener {
       const room = this.#rooms.get(spaceId)
       if (!room || room.lead?.id !== socketId || change.space.currentEntryId !== entryId) return
       this.#logger.warn({ spaceId, code }, 'A song failed to play')
-      if (code === SETUP_FAULT_CODE) {
-        room.hasSetupFault = true
+      if (code === SETUP_FAULT_CODE || code === PLAYER_MISSING_CODE) {
+        room.playerTrouble = code === SETUP_FAULT_CODE ? 'player-setup' : 'player-missing'
         this.#pause(change)
       } else if (UNPLAYABLE_CODES.has(code)) {
         await this.#fail(change, room)
@@ -232,11 +245,14 @@ export class PlaybackService implements ChangeListener {
     const now = this.#now()
     const room = this.#rooms.get(change.space.id)
     const lead = room?.pickLead(change.space.isFullyRemote, now) ?? null
-    if (room) room.lead = lead
+    if (room) {
+      room.lead = lead
+      if (lead) room.leftAtSeconds = null
+    }
 
     const { playback, isOldQueue } = change.space
     if (playback === 'playing' && !lead && !room?.grace) {
-      change.set({ playback: 'interrupted', positionSeconds: room?.positionNow(now) ?? change.space.positionSeconds, positionAt: change.now })
+      change.set({ playback: 'interrupted', positionSeconds: room?.leftAtSeconds ?? room?.positionNow(now) ?? change.space.positionSeconds, positionAt: change.now })
       return
     }
     if (!room || !lead || isOldQueue) return

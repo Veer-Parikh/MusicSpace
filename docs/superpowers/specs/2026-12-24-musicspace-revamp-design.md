@@ -235,7 +235,7 @@ Today any member can skip or replace the song. That becomes host-only.
 4. The lead reports its song, position and state every 2 seconds. The server keeps the official position.
 5. Other speakers follow, and jump into place when they are more than 1 second out. If the lead stalls, for example on an advert, they wait.
 
-**When the lead disappears.** After 10 seconds without it:
+**When the lead disappears.** For the first 10 seconds the music carries on everywhere, including on the device that has lost its connection. If it comes back in that time, nobody hears a thing. It keeps its player, because a new one means silence and can't start in a hidden tab. After 10 seconds without it:
 
 - *Room speaker:* playback pauses, and the host's phone says the room screen has dropped out. A friend listening elsewhere never plays through the queue while the room is silent. The host can choose "Carry on without the room", which makes the group fully remote.
 - *Personal speaker:* the next personal speaker takes over. With none left, playback pauses.
@@ -250,6 +250,7 @@ Today any member can skip or replace the song. That becomes host-only.
 | YouTube error 2, 5, 100, 101 or 150 | Mark the song unplayable, tell everyone, move on. The host can put it back |
 | Three of those in a row | Probably a connection fault, not bad songs. Slow down to one attempt a minute, alert the host, and keep going until one plays |
 | YouTube error 153 | A setup fault on our side that affects every song. Pause and tell the host, without using up the queue |
+| The player can't be loaded at all | Pause, keep the queue, and tell the host to check the connection on that screen |
 | No progress for 60 seconds | Reload the player. After another 60 seconds, move on |
 | The stage's tab is hidden | The current song carries on. The next one waits until the stage is visible, as YouTube requires, and the host's phone says so |
 

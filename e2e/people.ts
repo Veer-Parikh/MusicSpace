@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test'
 
 let count = 0
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
@@ -42,3 +42,43 @@ export async function addSong(phone: Page, title: string): Promise<void> {
 }
 
 export const queueOf = (page: Page) => page.getByRole('list', { name: 'Up next' }).getByRole('heading', { level: 3 })
+
+/** Makes a page believe that its tab is hidden, or seen again. */
+export const look = (page: Page, state: 'hidden' | 'visible') =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+
+/** Opens the page again over a live connection that a test can cut and mend. */
+export async function holdConnection(page: Page): Promise<{ cut(): Promise<void>; mend(): Promise<void> }> {
+  let line: WebSocketRoute | undefined
+  await page.routeWebSocket(/socket\.io/, (route) => {
+    line = route
+    route.connectToServer()
+  })
+  await page.reload()
+  await expect(page.getByTestId('stage')).toBeVisible()
+  expect(line, 'the live connection goes through the test').toBeTruthy()
+  return {
+    async cut() {
+      // Being offline stops new connections, but leaves the one that is already open.
+      await page.context().setOffline(true)
+      await line!.close()
+    },
+    mend: () => page.context().setOffline(false),
+  }
+}
+
+/** Notes everything the test player does from now on. Call the result for the list, without repeats. */
+export async function listen(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const heard: string[] = []
+    Object.assign(window, { heard })
+    setInterval(() => {
+      const now = document.querySelector<HTMLElement>('[data-testid=fake-player]')?.dataset.state ?? 'no player'
+      if (heard.at(-1) !== now) heard.push(now)
+    }, 20)
+  })
+  return () => page.evaluate(() => (window as unknown as { heard: string[] }).heard)
+}

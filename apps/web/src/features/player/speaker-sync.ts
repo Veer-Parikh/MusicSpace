@@ -1,4 +1,4 @@
-import { FOLLOW_TOLERANCE_SECONDS, positionAt, SETUP_FAULT_CODE, type PlaybackClock, type SpeakerReport } from '@musicspace/contracts'
+import { FOLLOW_TOLERANCE_SECONDS, PLAYER_MISSING_CODE, positionAt, type PlaybackClock, type SpeakerReport } from '@musicspace/contracts'
 import type { PlayableSong, Player, PlayerState } from './player.ts'
 
 export interface SyncInput {
@@ -29,6 +29,8 @@ interface Outputs {
 /** Jumping makes a player load for a moment. Give it time before judging it again. */
 const SETTLE_MS = 3000
 const MOVED_SECONDS = 0.2
+/** How far a lead may be from the room's clock after a short drop and still be the one who is right. */
+const REJOIN_TOLERANCE_SECONDS = 3
 /** A player says it has paused a moment after it was asked to. Later than this, a person did it. */
 const OWN_PAUSE_MS = 2000
 
@@ -62,6 +64,22 @@ export class SpeakerSync {
     this.#apply()
   }
 
+  /**
+   * The connection was away and is back. A lead that never stopped tells the others where the song is.
+   * If the room is somewhere else entirely, someone has moved the song since, so it goes there instead.
+   */
+  rejoin(input: SyncInput): void {
+    this.update(input)
+    if (!input.isLead) return
+    const distance = Math.abs(this.#player.position() - this.#target(input))
+    if (this.#state === 'playing' && !input.clock.isStalled && distance > REJOIN_TOLERANCE_SECONDS) {
+      this.#correct(input)
+      return
+    }
+    this.#reportedPosition = Number.NEGATIVE_INFINITY
+    this.tick()
+  }
+
   /** Call every 2 seconds. */
   tick(): void {
     const input = this.#input
@@ -88,7 +106,7 @@ export class SpeakerSync {
     if (!input) return
     this.#hasFailed = true
     this.#out.note('no-player')
-    if (input.isLead && input.song) this.#out.failed(input.song.entryId, SETUP_FAULT_CODE)
+    if (input.isLead && input.song) this.#out.failed(input.song.entryId, PLAYER_MISSING_CODE)
   }
 
   destroy(): void {

@@ -1,4 +1,4 @@
-import { chooseLead, positionAt, type PlaybackClock, type PlaybackState, type Speaker, type Trouble } from '@musicspace/contracts'
+import { chooseLead, LEAD_GRACE_MS, positionAt, type PlaybackClock, type PlaybackState, type Speaker, type Trouble } from '@musicspace/contracts'
 import type { Space } from '../../generated/prisma/client.ts'
 
 export interface LiveSpeaker extends Speaker {
@@ -17,7 +17,6 @@ interface KnownPosition {
   isStalled: boolean
 }
 
-export const GRACE_MS = 10_000
 /** Even a connection found dead late gets a moment to come back. */
 export const SHORTEST_GRACE_MS = 3_000
 export const FAILURES_BEFORE_SLOWING = 3
@@ -37,7 +36,10 @@ export class Room {
   failures = 0
   /** After several failures in a row: when to try the next song. */
   retryAt: number | null = null
-  hasSetupFault = false
+  /** The player itself is at fault, not the song. */
+  playerTrouble: 'player-setup' | 'player-missing' | null = null
+  /** Where the song was when the lead dropped out, to go back to if nobody carries it on. */
+  leftAtSeconds: number | null = null
   savedAt = 0
   isFullyRemote: boolean
   isOldQueue: boolean
@@ -51,6 +53,13 @@ export class Room {
 
   positionNow(now: number): number {
     return positionAt(this.known, now)
+  }
+
+  /** The lead has dropped out. Its player and everyone else's carry on for a moment, in case it is back soon. */
+  loseLead(lead: LiveSpeaker, now: number): void {
+    this.lead = null
+    this.grace = { memberId: lead.memberId, until: Math.max(lead.heardAt + LEAD_GRACE_MS, now + SHORTEST_GRACE_MS) }
+    this.leftAtSeconds = this.positionNow(now)
   }
 
   /** The speaker to follow now. While the last lead may come back, only that person or a room speaker will do. */
@@ -74,11 +83,12 @@ export class Room {
 
   /** The host has stepped in, so forget earlier trouble and try again at once. */
   forgive(): void {
-    this.hasSetupFault = false
+    this.playerTrouble = null
     this.retryAt = null
   }
 
-  freeze(now: number): void {
+  /** Everyone waits until the lead says where it is. */
+  waitForLead(now: number): void {
     this.known = { ...this.known, positionSeconds: this.positionNow(now), at: now, isStalled: true }
   }
 
@@ -90,6 +100,7 @@ export class Room {
     if (this.known.entryId !== space.currentEntryId) {
       this.hasReloaded = false
       this.begunOn = null
+      this.leftAtSeconds = null
     }
     this.known = fromRow(space)
     this.progressAt = now
@@ -110,7 +121,7 @@ export class Room {
 
   #trouble(): Trouble | null {
     if (this.isOldQueue) return 'old-queue'
-    if (this.hasSetupFault) return 'player-setup'
+    if (this.playerTrouble) return this.playerTrouble
     if (this.failures >= FAILURES_BEFORE_SLOWING) return 'songs-failing'
     if (this.known.state === 'interrupted' && this.lead && !this.lead.isVisible) return 'stage-hidden'
     if (this.known.state === 'interrupted' && !this.lead && !this.isFullyRemote) return 'room-lost'
